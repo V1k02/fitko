@@ -1,0 +1,6 @@
+{
+  "name": "Lifting Progression Tracker",
+  "description": "A minimalist, Apple-inspired Liquid Glass fitness tracker with automated weight progression, body metrics analytics, and dynamic nature environments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
