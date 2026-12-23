@@ -59,7 +59,7 @@ export const MobileNav: React.FC<NavigationProps & { isKeyboardOpen: boolean }> 
 }) => (
   <nav
     aria-label="Mobile navigation"
-    className={`relative z-20 shrink-0 border-t border-line bg-ground pb-[env(safe-area-inset-bottom,0px)] md:hidden ${
+    className={`relative z-20 shrink-0 border-t border-line bg-ground pb-[max(0px,calc(env(safe-area-inset-bottom,0px)-1.5rem))] md:hidden ${
       isKeyboardOpen ? 'invisible' : ''
     }`}
   >

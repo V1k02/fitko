@@ -8,10 +8,11 @@ const isTextField = (el: EventTarget | null): boolean => {
   return el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 };
 
+const isIosHomeScreen = () => (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
 /**
- * iOS slides the whole document up to reveal a focused field and, in Home Screen mode, does not
- * always slide it back. Only the content area inside the app shell scrolls (see `.app-scroll`), so
- * the document's own resting position is always 0 and can be restored without losing the user's place.
+ * Only the content area inside the app shell scrolls (see `.app-scroll`), so the document's own
+ * resting position is always 0 and can be restored without losing the user's place.
  */
 const restoreDocumentPosition = () => {
   const vv = window.visualViewport;
@@ -22,24 +23,59 @@ const restoreDocumentPosition = () => {
   }
 };
 
+/**
+ * iOS slides the document up to reveal a focused field and can leave it there while still reporting
+ * a scroll position of 0, which makes scrolling to 0 a no-op. Moving by a pixel first forces it back.
+ */
+const forceDocumentPosition = () => {
+  const root = document.documentElement;
+  const { overflow, height } = root.style;
+  root.style.overflow = 'auto';
+  root.style.height = 'calc(100% + 2px)';
+  window.scrollTo({ top: 1, left: 0, behavior: 'instant' });
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  root.style.overflow = overflow;
+  root.style.height = height;
+};
+
 /** No phone keyboard is shorter than this, and the status bar and home indicator are both smaller. */
 const MIN_KEYBOARD_HEIGHT = 120;
 
 /**
- * From the iPhone Home Screen, CSS viewport units can include the status bar at launch, which pushes
- * the tab bar down, so the shell uses the measured height instead. After the keyboard closes iOS can
- * also report the shrunken height for good: a drop that large at the same width is ignored.
+ * Status bar height by portrait screen height. Where two models share a screen height this is the
+ * larger one: a few pixels too many only adds background below the tab bar, too few would cut it off.
+ */
+const STATUS_BAR: Record<number, number> = {
+  568: 20, 667: 20, 736: 20,
+  812: 50, 844: 47, 896: 48, 926: 47,
+  852: 59, 932: 59,
+  874: 62, 956: 62,
+  912: 68,
+};
+
+/**
+ * From the iPhone Home Screen the page starts below the opaque status bar, but iOS can report the
+ * full screen as its height, in CSS units and in script, which pushes the tab bar off the bottom.
+ * So the shell is never taller than the screen minus the status bar. This relies on
+ * `apple-mobile-web-app-status-bar-style` staying "black" in index.html.
+ *
+ * After the keyboard closes iOS can also report the shrunken height for good: a drop that large at
+ * the same width is ignored.
  */
 const trackHomeScreenHeight = () => {
-  const isIosHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   const isPhone = Math.min(window.screen.width, window.screen.height) < 600;
-  if (!isIosHomeScreen || !isPhone) return () => {};
+  if (!isIosHomeScreen() || !isPhone) return () => {};
 
   const root = document.documentElement;
   let width = 0;
   let height = 0;
   const measure = () => {
-    const next = root.clientHeight;
+    let next = Math.min(root.clientHeight, window.innerHeight);
+    // The status bar is hidden in landscape
+    if (root.clientWidth < next) {
+      const screenHeight = Math.max(window.screen.width, window.screen.height);
+      next = Math.min(next, screenHeight - (STATUS_BAR[screenHeight] ?? 62));
+    }
     if (root.clientWidth === width && next < height - MIN_KEYBOARD_HEIGHT) return;
     width = root.clientWidth;
     height = next;
@@ -47,7 +83,7 @@ const trackHomeScreenHeight = () => {
   };
 
   measure();
-  // The root element is always as tall as the viewport, so this catches every change
+  // The root element is as tall as the viewport, so this catches every change
   const observer = new ResizeObserver(measure);
   observer.observe(root);
   return () => {
@@ -72,6 +108,10 @@ export function useMobileViewportFix() {
       restoreDocumentPosition();
     };
 
+    const resetPosition = () => {
+      if (!isTextField(document.activeElement)) forceDocumentPosition();
+    };
+
     const onFocusIn = (e: FocusEvent) => {
       if (!isTextField(e.target)) return;
       window.clearTimeout(timer);
@@ -81,7 +121,11 @@ export function useMobileViewportFix() {
     // Wait a moment, so moving from one field to the next does not count as closing
     const onFocusOut = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(settle, 120);
+      timer = window.setTimeout(() => {
+        settle();
+        // Once the keyboard has finished sliding away
+        if (isIosHomeScreen()) timer = window.setTimeout(resetPosition, 400);
+      }, 120);
     };
 
     const onResume = () => {
