@@ -216,7 +216,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                 aria-pressed={activeGroupId === t.id}
                 onClick={() => setActiveGroupId(t.id)}
                 className={`display shrink-0 py-1.5 text-[1.875rem] whitespace-nowrap transition-colors duration-200 md:text-[2.5rem] ${
-                  activeGroupId === t.id ? 'text-ivory' : 'text-muted/90 hover:text-ivory'
+                  activeGroupId === t.id ? 'text-ivory' : 'text-muted hover:text-ivory'
                 }`}
               >
                 {t.name}

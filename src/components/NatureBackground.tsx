@@ -10,7 +10,22 @@ interface NatureBackgroundProps {
 }
 
 /** How much of the ground colour sits over the photo. */
-const TINT = { subtle: 0.12, balanced: 0.34, deep: 0.58 };
+const TINT = { subtle: 0, balanced: 0.28, deep: 0.55 };
+
+/** Fixed stops, because the heading starts about 8.5rem down on every screen size. */
+const SCRIM = [
+  [0.76, '0'],
+  [0.64, '2.75rem'],
+  [0.48, '4.75rem'],
+  [0.45, '5.75rem'],
+  [0.54, '7rem'],
+  [0.7, '8.75rem'],
+  [0.82, '11.5rem'],
+  [0.92, '16rem'],
+  [1, '94%'],
+]
+  .map(([alpha, at]) => `rgb(11 29 22 / ${alpha}) ${at}`)
+  .join(', ');
 
 const PHOTOS = NATURE_BACKGROUNDS.filter((p) => !p.isSolidColor);
 
@@ -80,8 +95,7 @@ export const NatureBackground: React.FC<NatureBackgroundProps> = ({
           <div
             className="absolute inset-0"
             style={{
-              background:
-                'linear-gradient(to bottom, rgb(11 29 22 / 0.8) 0%, rgb(11 29 22 / 0.55) 12%, rgb(11 29 22 / 0.1) 25%, rgb(11 29 22 / 0.7) 42%, rgb(11 29 22 / 0.88) 60%, rgb(11 29 22) 92%)',
+              background: `linear-gradient(to bottom, ${SCRIM})`,
             }}
           />
         </>
