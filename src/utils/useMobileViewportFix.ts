@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 const NON_TEXT_INPUTS = ['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'];
 
@@ -22,9 +22,45 @@ const restoreDocumentPosition = () => {
   }
 };
 
+/** No phone keyboard is shorter than this, and the status bar and home indicator are both smaller. */
+const MIN_KEYBOARD_HEIGHT = 120;
+
+/**
+ * From the iPhone Home Screen, CSS viewport units can include the status bar at launch, which pushes
+ * the tab bar down, so the shell uses the measured height instead. After the keyboard closes iOS can
+ * also report the shrunken height for good: a drop that large at the same width is ignored.
+ */
+const trackHomeScreenHeight = () => {
+  const isIosHomeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const isPhone = Math.min(window.screen.width, window.screen.height) < 600;
+  if (!isIosHomeScreen || !isPhone) return () => {};
+
+  const root = document.documentElement;
+  let width = 0;
+  let height = 0;
+  const measure = () => {
+    const next = root.clientHeight;
+    if (root.clientWidth === width && next < height - MIN_KEYBOARD_HEIGHT) return;
+    width = root.clientWidth;
+    height = next;
+    document.body.style.height = `${height}px`;
+  };
+
+  measure();
+  // The root element is always as tall as the viewport, so this catches every change
+  const observer = new ResizeObserver(measure);
+  observer.observe(root);
+  return () => {
+    observer.disconnect();
+    document.body.style.height = '';
+  };
+};
+
 /** Tracks the on-screen keyboard and keeps the document in place once it closes. */
 export function useMobileViewportFix() {
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+
+  useLayoutEffect(trackHomeScreenHeight, []);
 
   useEffect(() => {
     let timer = 0;
