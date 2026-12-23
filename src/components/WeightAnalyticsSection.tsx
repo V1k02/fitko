@@ -2,19 +2,11 @@ import React, { useState } from 'react';
 import { BodyMeasurementLog, UserPreferences, WeightTimePeriod } from '../types';
 import { computeWeightAnalytics } from '../utils/weightAnalytics';
 import { EnhancedWeightChart } from './EnhancedWeightChart';
-import {
-  TrendingUp,
-  Target,
-  Calendar,
-  ChevronDown,
-  ChevronUp,
-  Edit3,
-  Check,
-  X,
-  Scale,
-  Award,
-} from 'lucide-react';
+import { ChevronDown, Target } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { plural, signed } from '../utils/display';
+import { Button, Field, Segmented } from './ui/controls';
+import { Sheet } from './ui/Sheet';
 
 interface WeightAnalyticsSectionProps {
   logs: BodyMeasurementLog[];
@@ -72,490 +64,250 @@ export const WeightAnalyticsSection: React.FC<WeightAnalyticsSectionProps> = ({
     setIsSettingTargetOpen(false);
   };
 
-  const periodOptions: Array<{ id: WeightTimePeriod; label: string }> = [
-    { id: '7d', label: '7D' },
-    { id: '30d', label: '30D' },
-    { id: '3m', label: '3M' },
-    { id: '6m', label: '6M' },
-    { id: '1y', label: '1Y' },
-    { id: 'all', label: 'ALL' },
+  const periodOptions: Array<{ value: WeightTimePeriod; label: string }> = [
+    { value: '7d', label: '7D' },
+    { value: '30d', label: '30D' },
+    { value: '3m', label: '3M' },
+    { value: '6m', label: '6M' },
+    { value: '1y', label: '1Y' },
+    { value: 'all', label: 'All' },
   ];
 
+  const openTargets = () => {
+    setTargetWeightInput(preferences.targetWeight ? String(preferences.targetWeight) : '');
+    setTargetRateInput(preferences.targetWeeklyRate ? String(preferences.targetWeeklyRate) : '');
+    setIsSettingTargetOpen(true);
+  };
+
+  const trend = analytics.regressionWeeklyTrend;
+  const { totalChange, remainingWeight, estimatedDate, estimatedWeeks } = analytics;
+  const over = analytics.period === 'all' ? 'since you started' : `over the ${analytics.periodLabel.toLowerCase()}`;
+
+  const summary =
+    analytics.currentAverageWeight === null
+      ? null
+      : totalChange === null
+      ? 'Weigh in for a second week to see a trend.'
+      : totalChange === 0
+      ? `No change ${over}.`
+      : `${totalChange > 0 ? 'Up' : 'Down'} ${Math.abs(totalChange)} ${weightUnit} ${over}.`;
+
+  const rateNote = !preferences.targetWeeklyRate
+    ? null
+    : trend === null
+    ? `Aiming for ${signed(preferences.targetWeeklyRate)}`
+    : {
+        on_target: 'On your target rate',
+        above_target: `Faster than ${signed(preferences.targetWeeklyRate)}`,
+        below_target: `Slower than ${signed(preferences.targetWeeklyRate)}`,
+        no_target: null,
+      }[analytics.rateComparison];
+
+  const goalNote =
+    remainingWeight === null
+      ? null
+      : remainingWeight > 0
+      ? `${remainingWeight} ${weightUnit} to gain`
+      : remainingWeight === 0
+      ? 'Reached'
+      : `${Math.abs(remainingWeight)} ${weightUnit} above it`;
+
   return (
-    <div className="space-y-4">
-      {/* Period Selector & Unit Toggle Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
-        {/* Time Period Filter Pills */}
-        <div className="flex items-center gap-1 bg-black/30 backdrop-blur-md p-1 rounded-2xl border border-white/10">
-          {periodOptions.map(({ id, label }) => {
-            const isActive = selectedPeriod === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSelectedPeriod(id)}
-                className={`text-[10px] font-mono font-bold px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-500 text-zinc-950 shadow-md shadow-emerald-500/20 font-black'
-                    : 'text-white/60 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Target Weight Settings Button & Unit Quick Toggle */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsSettingTargetOpen(!isSettingTargetOpen)}
-            className={`text-[10px] font-mono font-bold py-1.5 px-3 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
-              preferences.targetWeight
-                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
-                : 'bg-white/[0.06] border-white/10 text-white/70 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            <Target size={12} className={preferences.targetWeight ? 'text-amber-400' : 'text-white/50'} />
-            <span>{preferences.targetWeight ? `Target: ${preferences.targetWeight} ${weightUnit}` : 'Set Target'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const newUnit = preferences.weightUnit === 'kg' ? 'lbs' : 'kg';
-              onUpdatePreferences({ ...preferences, weightUnit: newUnit });
-            }}
-            className="bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[10px] font-mono font-bold py-1.5 px-2.5 rounded-xl text-white/80 hover:text-emerald-400 transition-all cursor-pointer flex items-center gap-1"
-            title="Toggle weight unit"
-          >
-            <span className="text-white/40">Unit:</span>
-            <span className="text-emerald-400 font-bold">{weightUnit.toUpperCase()}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Target Setting Dropdown Form */}
-      <AnimatePresence>
-        {isSettingTargetOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <form
-              onSubmit={handleSaveTargets}
-              className="glass-primary border border-white/15 p-5 rounded-3xl space-y-4 shadow-2xl select-text"
-            >
-              <div className="flex justify-between items-center pb-2 border-b border-white/10">
-                <span className="text-xs font-mono font-bold text-white flex items-center gap-2">
-                  <Target size={14} className="text-amber-400" /> Goal & Progress Targets
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsSettingTargetOpen(false)}
-                  className="text-white/40 hover:text-white p-1"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[9px] font-mono font-bold uppercase text-white/50 block">
-                    Target Body Weight ({weightUnit})
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    placeholder="e.g. 65.0"
-                    value={targetWeightInput}
-                    onChange={(e) => setTargetWeightInput(e.target.value)}
-                    className="w-full bg-black/30 border border-white/15 focus:border-amber-400 rounded-xl py-2 px-3 text-base sm:text-xs font-mono font-bold text-white transition focus:outline-none placeholder-white/20"
-                  />
-                  <span className="text-[8px] text-white/40 font-mono block">e.g. 65.0 kg or 143.0 lbs</span>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-mono font-bold uppercase text-white/50 block">
-                    Desired Gain Rate ({weightUnit}/week)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    placeholder="e.g. 0.25"
-                    value={targetRateInput}
-                    onChange={(e) => setTargetRateInput(e.target.value)}
-                    className="w-full bg-black/30 border border-white/15 focus:border-emerald-400 rounded-xl py-2 px-3 text-base sm:text-xs font-mono font-bold text-white transition focus:outline-none placeholder-white/20"
-                  />
-                  <span className="text-[8px] text-white/40 font-mono block">Recommended lean gain: 0.20 – 0.35 {weightUnit}/wk</span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                {preferences.targetWeight && (
-                  <button
-                    type="button"
-                    onClick={handleClearTargets}
-                    className="text-[10px] font-mono text-white/50 hover:text-red-400 px-3 py-1.5 rounded-xl border border-white/10 transition-colors"
-                  >
-                    Remove Target
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-mono font-bold text-[10px] px-4 py-1.5 rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20"
-                >
-                  <Check size={13} strokeWidth={2.5} /> Save Targets
-                </button>
-              </div>
-            </form>
-          </motion.div>
+    <section aria-label="Body weight" className="rounded-panel bg-panel">
+      <div className="p-5 sm:p-6">
+        {analytics.currentAverageWeight !== null ? (
+          <>
+            <p className="text-sm font-medium text-muted">Weekly average</p>
+            <p className="mt-2 flex items-baseline gap-2.5">
+              <span className="figure text-[clamp(3.5rem,19vw,5rem)]">{analytics.currentAverageWeight}</span>
+              <span className="text-xl font-medium text-muted">{weightUnit}</span>
+            </p>
+            <p className="mt-3 text-[0.9375rem] text-ivory">{summary}</p>
+          </>
+        ) : (
+          <>
+            <h2 className="display text-xl">{logs.length === 0 ? 'Log your first weigh-in' : 'Nothing in this range'}</h2>
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">
+              {logs.length === 0
+                ? 'Weights are averaged by week, so one heavy morning never hides the trend.'
+                : 'Pick a longer time range, or log a new weigh-in.'}
+            </p>
+          </>
         )}
-      </AnimatePresence>
 
-      {/* Primary Analytics Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {/* Card 1: Current Weekly Average */}
-        <div className="glass-secondary border border-white/10 p-3.5 sm:p-4 rounded-2xl space-y-1 text-left">
-          <span className="text-[9px] font-mono font-bold text-white/40 uppercase tracking-wider block">
-            Current Average
-          </span>
-          {analytics.currentAverageWeight !== null ? (
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-xl font-bold text-white font-mono">
-                  {analytics.currentAverageWeight}
-                </span>
-                <span className="text-[10px] text-white/50 font-mono font-medium">{weightUnit}</span>
-              </div>
-              <span className="text-[8px] font-mono text-white/40 block truncate">
-                Start: {analytics.startingAverageWeight} {weightUnit}
-              </span>
-            </div>
-          ) : (
-            <span className="text-[11px] font-mono text-white/40 font-bold block pt-1">No data</span>
-          )}
-        </div>
+        <Segmented<WeightTimePeriod>
+          label="Time range"
+          className="mt-6 flex! w-full [&>button]:px-1"
+          value={selectedPeriod}
+          onChange={setSelectedPeriod}
+          options={periodOptions}
+        />
 
-        {/* Card 2: Current Weekly Trend */}
-        <div className="glass-secondary border border-white/10 p-3.5 sm:p-4 rounded-2xl space-y-1 text-left">
-          <span className="text-[9px] font-mono font-bold text-white/40 uppercase tracking-wider block">
-            Weekly Trend
-          </span>
-          {analytics.regressionWeeklyTrend !== null ? (
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span
-                  className={`text-xl font-bold font-mono ${
-                    analytics.regressionWeeklyTrend > 0
-                      ? 'text-emerald-400'
-                      : analytics.regressionWeeklyTrend < 0
-                      ? 'text-red-400'
-                      : 'text-white/60'
-                  }`}
-                >
-                  {analytics.regressionWeeklyTrend > 0
-                    ? `+${analytics.regressionWeeklyTrend}`
-                    : analytics.regressionWeeklyTrend}
-                </span>
-                <span className="text-[9px] text-white/40 font-mono">
-                  {weightUnit}/wk
-                </span>
-              </div>
-              {/* Rate comparison badge */}
-              {preferences.targetWeeklyRate ? (
-                <span
-                  className={`text-[8px] font-mono font-extrabold uppercase px-1.5 py-0.2 rounded inline-block ${
-                    analytics.rateComparison === 'on_target'
-                      ? 'bg-emerald-500/15 text-emerald-400'
-                      : analytics.rateComparison === 'above_target'
-                      ? 'bg-sky-500/15 text-sky-400'
-                      : 'bg-amber-500/15 text-amber-400'
-                  }`}
-                >
-                  {analytics.rateComparison === 'on_target'
-                    ? 'On Target'
-                    : analytics.rateComparison === 'above_target'
-                    ? 'Above Target'
-                    : 'Below Target'}
-                </span>
-              ) : (
-                <span className="text-[8px] font-mono text-white/40 block truncate">
-                  Total: {analytics.totalChange !== null && analytics.totalChange > 0 ? `+${analytics.totalChange}` : analytics.totalChange} {weightUnit}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div>
-              <span className="text-[11px] font-mono text-white/50 font-bold block pt-1">
-                {analytics.totalWeeks === 1 ? '1 week logged' : 'Need 2+ weeks'}
-              </span>
-              <span className="text-[8px] font-mono text-white/30 block">for trendline</span>
-            </div>
-          )}
-        </div>
-
-        {/* Card 3: Target Weight & Remaining */}
-        <div className="glass-secondary border border-white/10 p-3.5 sm:p-4 rounded-2xl space-y-1 text-left relative">
-          <div className="flex justify-between items-center">
-            <span className="text-[9px] font-mono font-bold text-white/40 uppercase tracking-wider block">
-              Target Weight
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsSettingTargetOpen(true)}
-              className="text-white/40 hover:text-amber-400 transition-colors cursor-pointer"
-            >
-              <Edit3 size={11} />
-            </button>
+        {analytics.currentAverageWeight !== null && (
+          <div className="mt-4">
+            <EnhancedWeightChart analytics={analytics} weightUnit={weightUnit} />
           </div>
-
-          {preferences.targetWeight ? (
-            <div>
-              <div className="flex items-baseline gap-1">
-                <span className="text-xl font-bold text-amber-400 font-mono">
-                  {preferences.targetWeight}
-                </span>
-                <span className="text-[10px] text-white/50 font-mono font-medium">{weightUnit}</span>
-              </div>
-              {analytics.remainingWeight !== null && (
-                <span
-                  className={`text-[8px] font-mono font-bold block truncate ${
-                    analytics.remainingWeight > 0
-                      ? 'text-amber-300'
-                      : analytics.remainingWeight === 0
-                      ? 'text-emerald-400'
-                      : 'text-white/40'
-                  }`}
-                >
-                  {analytics.remainingWeight > 0
-                    ? `+${analytics.remainingWeight} ${weightUnit} remaining`
-                    : analytics.remainingWeight === 0
-                    ? 'Target reached!'
-                    : `Past target by ${Math.abs(analytics.remainingWeight)} ${weightUnit}`}
-                </span>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsSettingTargetOpen(true)}
-              className="text-[10px] font-mono text-white/40 hover:text-amber-400 underline block pt-1 cursor-pointer"
-            >
-              + Set target weight
-            </button>
-          )}
-        </div>
-
-        {/* Card 4: Estimated Date or Period Rate */}
-        <div className="glass-secondary border border-white/10 p-3.5 sm:p-4 rounded-2xl space-y-1 text-left">
-          <span className="text-[9px] font-mono font-bold text-white/40 uppercase tracking-wider block">
-            {preferences.targetWeight ? 'Target ETA' : 'Period Avg Rate'}
-          </span>
-
-          {preferences.targetWeight ? (
-            analytics.estimatedDate ? (
-              <div>
-                <span className="text-sm font-bold text-emerald-400 font-mono block leading-tight pt-0.5">
-                  {analytics.estimatedDate.toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-                </span>
-                <span className="text-[8px] font-mono text-white/40 block truncate">
-                  ~{analytics.estimatedWeeks} weeks at current trend
-                </span>
-              </div>
-            ) : (
-              <div>
-                <span className="text-[10px] font-mono text-white/50 font-bold block pt-1 leading-tight">
-                  {analytics.regressionWeeklyTrend !== null && analytics.regressionWeeklyTrend <= 0
-                    ? 'Trend not gaining'
-                    : analytics.remainingWeight !== null && analytics.remainingWeight <= 0
-                    ? 'Goal achieved'
-                    : 'Insufficient data'}
-                </span>
-                <span className="text-[8px] font-mono text-white/30 block">
-                  {analytics.regressionWeeklyTrend !== null && analytics.regressionWeeklyTrend <= 0
-                    ? 'Gain rate ≤ 0'
-                    : 'Waiting for trend'}
-                </span>
-              </div>
-            )
-          ) : analytics.averageWeeklyChange !== null ? (
-            <div>
-              <span className="text-xl font-bold text-white font-mono block">
-                {analytics.averageWeeklyChange > 0
-                  ? `+${analytics.averageWeeklyChange}`
-                  : analytics.averageWeeklyChange}{' '}
-                <span className="text-[9px] text-white/40">{weightUnit}/wk</span>
-              </span>
-              <span className="text-[8px] font-mono text-white/40 block truncate">
-                Over {analytics.periodLabel}
-              </span>
-            </div>
-          ) : (
-            <span className="text-[11px] font-mono text-white/40 font-bold block pt-1">
-              Log 2+ weeks
-            </span>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Target Rate Visual Feedback banner when target rate is configured */}
-      {preferences.targetWeeklyRate && analytics.regressionWeeklyTrend !== null && (
-        <div className="glass-secondary border border-white/10 p-3 rounded-2xl flex items-center justify-between text-[10px] font-mono">
-          <div className="flex items-center gap-2">
-            <Award
-              size={14}
-              className={
-                analytics.rateComparison === 'on_target'
-                  ? 'text-emerald-400'
-                  : analytics.rateComparison === 'above_target'
-                  ? 'text-sky-400'
-                  : 'text-amber-400'
-              }
-            />
-            <span className="text-white/60">
-              Target Gain Rate: <strong className="text-white">+{preferences.targetWeeklyRate} {weightUnit}/wk</strong>
-            </span>
-          </div>
+      <dl className="grid grid-cols-2 border-t border-line">
+        <div className="p-5 sm:px-6">
+          <dt className="text-sm text-muted">Trend per week</dt>
+          <dd>
+            {trend !== null ? (
+              <span className="mt-1.5 block text-xl font-bold">
+                {signed(trend)} <span className="text-base font-medium text-muted">{weightUnit}</span>
+              </span>
+            ) : (
+              <span className="mt-1.5 block text-[0.9375rem]">Needs 2 weeks</span>
+            )}
+            {rateNote && <span className="mt-1 block text-sm text-muted">{rateNote}</span>}
+          </dd>
+        </div>
+        <div className="border-l border-line p-5 sm:px-6">
+          <dt className="text-sm text-muted">Goal</dt>
+          <dd>
+            {preferences.targetWeight ? (
+              <>
+                <span className="mt-1.5 block text-xl font-bold">
+                  {preferences.targetWeight} <span className="text-base font-medium text-muted">{weightUnit}</span>
+                </span>
+                {goalNote && <span className="mt-1 block text-sm text-muted">{goalNote}</span>}
+              </>
+            ) : (
+              <span className="mt-1.5 block text-[0.9375rem]">Not set</span>
+            )}
+          </dd>
+        </div>
+      </dl>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-white/40">Actual:</span>
-            <span
-              className={`font-bold ${
-                analytics.regressionWeeklyTrend > 0 ? 'text-emerald-400' : 'text-white/70'
-              }`}
-            >
-              {analytics.regressionWeeklyTrend > 0
-                ? `+${analytics.regressionWeeklyTrend}`
-                : analytics.regressionWeeklyTrend}{' '}
-              {weightUnit}/wk
-            </span>
-            <span
-              className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ml-1 ${
-                analytics.rateComparison === 'on_target'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                  : analytics.rateComparison === 'above_target'
-                  ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30'
-                  : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-              }`}
-            >
-              {analytics.rateComparison === 'on_target'
-                ? 'On Target'
-                : analytics.rateComparison === 'above_target'
-                ? 'Above Target'
-                : 'Below Target'}
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line px-5 py-4 sm:px-6">
+        <p className="min-w-0 flex-1 basis-40 text-sm leading-snug text-muted">
+          {!preferences.targetWeight
+            ? 'Set a goal to see it on the chart.'
+            : estimatedDate
+            ? `On this trend you get there around ${estimatedDate.toLocaleDateString(undefined, {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              })}, in about ${plural(estimatedWeeks ?? 0, 'week')}.`
+            : remainingWeight !== null && remainingWeight <= 0
+            ? 'You are at or past your goal.'
+            : trend !== null && trend <= 0
+            ? 'Your weight is not trending up, so there is no arrival date yet.'
+            : 'A date appears once there are 2 weeks of data.'}
+        </p>
+        <Button size="sm" onClick={openTargets}>
+          <Target size={17} aria-hidden="true" />
+          {preferences.targetWeight ? 'Edit goal' : 'Set a goal'}
+        </Button>
+      </div>
+
+      {analytics.weeklyData.length > 0 && (
+        <div className="border-t border-line">
+          <button
+            type="button"
+            aria-expanded={isWeeklyTableExpanded}
+            onClick={() => setIsWeeklyTableExpanded((v) => !v)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left font-semibold sm:px-6"
+          >
+            Week by week
+            <ChevronDown
+              size={20}
+              aria-hidden="true"
+              className={`text-muted transition-transform duration-200 ${isWeeklyTableExpanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <AnimatePresence initial={false}>
+            {isWeeklyTableExpanded && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden px-5 sm:px-6"
+              >
+                <table className="mb-3 w-full text-left text-[0.9375rem]">
+                  <thead className="text-sm text-muted">
+                    <tr>
+                      <th className="py-2 font-medium">Week</th>
+                      <th className="py-2 text-right font-medium">Days</th>
+                      <th className="py-2 text-right font-medium">Average</th>
+                      <th className="py-2 text-right font-medium">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...analytics.weeklyData].reverse().map((w) => (
+                      <tr key={w.weekKey} className="border-t border-line">
+                        <td className="py-3 pr-2">{w.dateRangeLabel}</td>
+                        <td className="py-3 text-right text-muted">{w.daysCount}</td>
+                        <td className="py-3 text-right font-semibold">{w.averageWeight}</td>
+                        <td className="py-3 text-right text-muted">
+                          {w.changeFromPrevious === null ? 'First' : signed(w.changeFromPrevious)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
-      {/* Enhanced Interactive Line & Trend Chart */}
-      <EnhancedWeightChart analytics={analytics} weightUnit={weightUnit} />
-
-      {/* Weekly Averages History Breakdown (Requirement 1 & 2) */}
-      <div className="glass-secondary border border-white/10 rounded-3xl overflow-hidden shadow-lg">
-        <button
-          type="button"
-          onClick={() => setIsWeeklyTableExpanded(!isWeeklyTableExpanded)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-white/[0.04] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Calendar size={14} className="text-emerald-400" />
-            <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">
-              Weekly Average Breakdown ({analytics.weeklyData.length} weeks)
-            </span>
-          </div>
-          <div className="flex items-center gap-1 text-[10px] font-mono text-white/50">
-            <span>{isWeeklyTableExpanded ? 'Hide' : 'Show Details'}</span>
-            {isWeeklyTableExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </div>
-        </button>
-
-        <AnimatePresence>
-          {isWeeklyTableExpanded && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden border-t border-white/10"
-            >
-              {analytics.weeklyData.length === 0 ? (
-                <div className="p-4 text-center text-white/40 text-xs font-mono">
-                  No weekly data recorded in this period.
-                </div>
-              ) : (
-                <div className="divide-y divide-white/[0.06] select-text">
-                  {/* Table Header */}
-                  <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-black/20 text-[8px] font-mono font-bold uppercase text-white/40">
-                    <span className="col-span-5">Week Date Range</span>
-                    <span className="col-span-2 text-center">Weigh-ins</span>
-                    <span className="col-span-2 text-right">Weekly Avg</span>
-                    <span className="col-span-3 text-right">Weekly Change</span>
-                  </div>
-
-                  {/* Table Rows (rendered in reverse order so newest week is on top) */}
-                  {[...analytics.weeklyData].reverse().map((w, idx) => (
-                    <div
-                      key={w.weekKey}
-                      className="grid grid-cols-12 gap-2 px-4 py-3 text-xs font-mono items-center hover:bg-white/[0.04] transition-colors"
-                    >
-                      {/* Date Range */}
-                      <div className="col-span-5 flex items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-white/90 truncate">
-                          {w.dateRangeLabel}
-                        </span>
-                        {idx === 0 && (
-                          <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/30 shrink-0">
-                            Current
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Days Count */}
-                      <span className="col-span-2 text-center text-[10px] text-white/50">
-                        {w.daysCount} {w.daysCount === 1 ? 'day' : 'days'}
-                      </span>
-
-                      {/* Weekly Average */}
-                      <span className="col-span-2 text-right font-bold text-white">
-                        {w.averageWeight} <span className="text-[9px] text-white/40">{weightUnit}</span>
-                      </span>
-
-                      {/* Weekly Change from previous week */}
-                      <div className="col-span-3 text-right">
-                        {w.changeFromPrevious === null ? (
-                          <span className="text-[10px] text-white/40 font-bold bg-white/[0.06] px-2 py-0.5 rounded-lg border border-white/10">
-                            Base week
-                          </span>
-                        ) : (
-                          <span
-                            className={`font-bold text-[11px] ${
-                              w.changeFromPrevious > 0
-                                ? 'text-emerald-400'
-                                : w.changeFromPrevious < 0
-                                ? 'text-red-400'
-                                : 'text-white/40'
-                            }`}
-                          >
-                            {w.formattedChange}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
+      <AnimatePresence>
+        {isSettingTargetOpen && (
+          <Sheet
+            key="targets"
+            title="Weight goal"
+            subtitle="Leave a field empty to clear it."
+            onClose={() => setIsSettingTargetOpen(false)}
+            footer={
+              <>
+                {preferences.targetWeight && (
+                  <Button size="lg" onClick={handleClearTargets}>
+                    Remove goal
+                  </Button>
+                )}
+                <Button type="submit" form="target-form" variant="primary" size="lg" className="flex-1">
+                  Save goal
+                </Button>
+              </>
+            }
+          >
+            <form id="target-form" onSubmit={handleSaveTargets} className="space-y-5">
+              <Field label={`Goal weight (${weightUnit})`} htmlFor="target-weight">
+                <input
+                  id="target-weight"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  placeholder="80"
+                  value={targetWeightInput}
+                  onChange={(e) => setTargetWeightInput(e.target.value)}
+                  className="field"
+                />
+              </Field>
+              <Field
+                label={`Gain per week (${weightUnit})`}
+                hint={weightUnit === 'kg' ? '0.2 to 0.35 kg a week suits a lean gain.' : '0.45 to 0.75 lbs a week suits a lean gain.'}
+                htmlFor="target-rate"
+              >
+                <input
+                  id="target-rate"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.05"
+                  placeholder="0.25"
+                  value={targetRateInput}
+                  onChange={(e) => setTargetRateInput(e.target.value)}
+                  className="field"
+                />
+              </Field>
+            </form>
+          </Sheet>
+        )}
+      </AnimatePresence>
+    </section>
   );
 };

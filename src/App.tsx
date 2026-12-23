@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Exercise, WorkoutSession, PerformedSet, ExerciseSession, WorkoutGroup, BodyMeasurementLog, UserPreferences } from './types';
-import { getInitialExercises, formatWeight, getInitialWorkoutGroups, consolidateWorkoutHistory } from './utils/workoutUtils';
+import { getInitialExercises, getInitialWorkoutGroups, consolidateWorkoutHistory } from './utils/workoutUtils';
 import { ActiveSetLogger } from './components/ActiveSetLogger';
 import { ExerciseModal } from './components/ExerciseModal';
 import { GroupModal } from './components/GroupModal';
@@ -16,7 +16,9 @@ import { ImportSplitModal } from './components/ImportSplitModal';
 import { SharedSplitPayload } from './types';
 import { parseSplitFromUrl } from './utils/shareSplitUtils';
 import { useMobileViewportFix } from './utils/useMobileViewportFix';
-import { motion, AnimatePresence } from 'motion/react';
+import { Toasts } from './components/Toasts';
+import { plural } from './utils/display';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 
 // Generates baseline mock history for body measurements on onboarding
 const getInitialBodyLogs = (): BodyMeasurementLog[] => {
@@ -176,9 +178,13 @@ export default function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [preloadedImportPayload, setPreloadedImportPayload] = useState<SharedSplitPayload | null>(null);
   const [associateNewExerciseWithGroup, setAssociateNewExerciseWithGroup] = useState<string | null>(null);
-  const [pendingDeleteGroupId, setPendingDeleteGroupId] = useState<string | null>(null);
   const [pendingResetAlert, setPendingResetAlert] = useState<boolean>(false);
   const [isLoggingBodyStats, setIsLoggingBodyStats] = useState<boolean>(false);
+
+  // CSS transitions follow the in-app motion setting; MotionConfig below covers the rest
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', Boolean(preferences.reduceMotion));
+  }, [preferences.reduceMotion]);
 
   // Automatically detect and preview shared split links from URL
   useEffect(() => {
@@ -422,7 +428,7 @@ export default function App() {
     const updatedGroups = [...groups, newGroup];
     saveGroupsState(updatedGroups);
     handleSetActiveGroupId(newGroup.id);
-    showBanner(`Split "${newGroup.name}" imported with ${newGroup.exerciseIds.length} lifts!`, 'success');
+    showBanner(`${newGroup.name} imported with ${plural(newGroup.exerciseIds.length, 'lift')}.`, 'success');
   };
 
   // Associate existing exercises with a split
@@ -706,7 +712,8 @@ export default function App() {
 
     handleSetActiveGroupId('all_exercises');
     setActiveTab('workouts');
-    showBanner('All preloaded lifts and data cleared. You have a fresh slate!', 'success');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    showBanner('All data cleared.', 'success');
   };
 
   // Restore preloaded sample exercises and splits
@@ -725,7 +732,7 @@ export default function App() {
     } else {
       handleSetActiveGroupId('all_exercises');
     }
-    showBanner('Sample lifts and splits restored successfully!', 'success');
+    showBanner('Sample lifts restored.', 'success');
   };
 
   // Body stat tracker operations
@@ -742,18 +749,18 @@ export default function App() {
 
       if (existingIdx !== -1) {
         const existing = bodyLogs[existingIdx];
+        // Fields left blank in the new entry must not wipe what was already recorded that day
         const merged: BodyMeasurementLog = {
           ...existing,
-          ...newLog,
+          date: newLog.date,
           id: existing.id,
           note: newLog.note 
             ? (existing.note && existing.note !== newLog.note ? `${existing.note} | ${newLog.note}` : newLog.note) 
             : existing.note
         };
 
-        // Ensure explicit newer values merge cleanly over old ones
         (Object.keys(newLog) as Array<keyof BodyMeasurementLog>).forEach((k) => {
-          if (newLog[k] !== undefined) {
+          if (k !== 'id' && k !== 'note' && newLog[k] !== undefined) {
             (merged as any)[k] = newLog[k];
           }
         });
@@ -843,12 +850,12 @@ export default function App() {
             setPreferences(mergedPrefs);
             safeSetItem('lift_progression_preferences', JSON.stringify(mergedPrefs));
           }
-          showBanner('Data imported successfully!', 'success');
+          showBanner('Backup imported.', 'success');
         } else {
-          showBanner('Invalid backup file structure.', 'error');
+          showBanner('That file is not a LIFT.LOGIC backup.', 'error');
         }
       } catch (err) {
-        showBanner('Failed to parse backup file. Please make sure it is a valid backup JSON.', 'error');
+        showBanner('Could not read that file. Choose a backup exported from this app.', 'error');
       }
     };
     fileReader.readAsText(file);
@@ -856,97 +863,58 @@ export default function App() {
     e.target.value = '';
   };
 
-  // Compute summary metrics for motivation panel
-  const getWorkoutSummaryStats = () => {
-    const totalSessions = history.length;
-    let daysSinceLast = '—';
-    if (totalSessions > 0) {
-      const sorted = [...history].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      const lastDate = new Date(sorted[0].date);
-      const diffMs = new Date().getTime() - lastDate.getTime();
-      const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
-      daysSinceLast = diffDays === 0 ? 'Today' : diffDays === 1 ? 'Yesterday' : `${diffDays}d ago`;
-    }
-
-    return {
-      totalSessions,
-      daysSinceLast,
-      totalExercises: exercises.length,
-    };
+  const tabMotion = {
+    initial: { opacity: 0, y: 10 },
+    animate: { opacity: 1, y: 0 },
+    exit: { opacity: 0 },
+    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
   };
 
-  const stats = getWorkoutSummaryStats();
-
-  // Find the selected active split group
-  const activeGroup = groups.find((g) => g.id === activeGroupId);
-  const activeGroupExercises = activeGroup
-    ? activeGroup.exerciseIds
-        .map((id) => exercises.find((ex) => ex.id === id))
-        .filter((ex): ex is Exercise => Boolean(ex))
-    : exercises;
-
   return (
-    <div className="relative min-h-screen text-zinc-100 font-sans antialiased overflow-x-clip">
-      {/* Nature Background with Liquid Glass Scrim */}
-      <NatureBackground
-        selectedId={preferences.selectedBackgroundId}
-        autoRotate={preferences.autoRotateBackground}
-        intensity={preferences.glassIntensity}
-        reduceMotion={preferences.reduceMotion}
-      />
+    <MotionConfig reducedMotion={preferences.reduceMotion ? 'always' : 'user'}>
+      <div className="relative min-h-dvh w-full overflow-x-clip">
+        <NatureBackground
+          selectedId={preferences.selectedBackgroundId}
+          autoRotate={preferences.autoRotateBackground}
+          intensity={preferences.glassIntensity}
+          reduceMotion={preferences.reduceMotion}
+        />
 
-      {/* Persistent Navigation (Top Bar on Desktop, Floating Capsule on Mobile) */}
-      <Navigation
-        activeTab={activeTab}
-        isKeyboardOpen={isKeyboardOpen}
-        isHidden={
-          Boolean(
-            activeLoggingExercise ||
-            isSplitHistoryOpen ||
-            editingExercise !== null ||
-            isLoggingBodyStats ||
-            editingGroup !== null ||
-            linkingGroup !== null ||
-            sharingGroup !== null ||
-            isImportModalOpen ||
-            analyticsExercise !== null
-          )
-        }
-        onSelectTab={(tab) => {
-          if (isLoggingBodyStats) {
-            setIsLoggingBodyStats(false);
+        <Navigation
+          activeTab={activeTab}
+          isKeyboardOpen={isKeyboardOpen}
+          isHidden={
+            Boolean(
+              activeLoggingExercise ||
+              isSplitHistoryOpen ||
+              editingExercise !== null ||
+              isLoggingBodyStats ||
+              editingGroup !== null ||
+              linkingGroup !== null ||
+              sharingGroup !== null ||
+              isImportModalOpen ||
+              analyticsExercise !== null
+            )
           }
-          setActiveTab(tab);
-        }}
-        quickStat={
-          bodyLogs.length > 0 && bodyLogs[0].weight
-            ? `${bodyLogs[0].weight} ${preferences.weightUnit}`
-            : `${stats.totalSessions} sessions`
-        }
-      />
+          onSelectTab={(tab) => {
+            if (isLoggingBodyStats) {
+              setIsLoggingBodyStats(false);
+            }
+            if (tab !== activeTab) window.scrollTo({ top: 0, behavior: 'instant' });
+            setActiveTab(tab);
+          }}
+        />
 
-      {/* Main Viewport Container - disappears when Progression Analytics is open */}
-      <main className={`relative z-10 w-full max-w-xl mx-auto px-4 sm:px-6 pt-4 pb-28 md:pt-20 md:pb-12 min-h-screen flex flex-col transition-opacity duration-300 ${
-        analyticsExercise ? 'opacity-0 pointer-events-none invisible' : 'opacity-100'
-      }`}>
-        <div className="w-full flex-1">
+        <main className="relative z-10 mx-auto w-full max-w-xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-20 lg:max-w-5xl lg:px-8">
           <AnimatePresence mode="wait">
             {activeTab === 'workouts' && (
-              <motion.div
-                key="workouts-tab"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18 }}
-              >
+              <motion.div key="workouts-tab" {...tabMotion}>
                 <WorkoutView
                   exercises={exercises}
                   history={history}
                   groups={groups}
                   activeGroupId={activeGroupId}
                   setActiveGroupId={handleSetActiveGroupId}
-                  promotionToast={promotionToast}
-                  appBannerMessage={appBannerMessage}
                   onStartLogging={(ex) => setActiveLoggingExercise(ex)}
                   onEditExercise={(ex) => {
                     setAssociateNewExerciseWithGroup(activeGroupId !== 'all_exercises' ? activeGroupId : null);
@@ -965,8 +933,6 @@ export default function App() {
                   onLinkGroup={(g) => setLinkingGroup(g)}
                   onReorderGroupExercises={handleReorderGroupExercises}
                   onReorderGlobalExercises={handleReorderGlobalExercises}
-                  pendingDeleteGroupId={pendingDeleteGroupId}
-                  setPendingDeleteGroupId={setPendingDeleteGroupId}
                   isSplitHistoryOpen={isSplitHistoryOpen}
                   setIsSplitHistoryOpen={setIsSplitHistoryOpen}
                 />
@@ -974,13 +940,7 @@ export default function App() {
             )}
 
             {activeTab === 'body' && (
-              <motion.div
-                key="body-tab"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18 }}
-              >
+              <motion.div key="body-tab" {...tabMotion}>
                 <BodyTracker
                   logs={bodyLogs}
                   preferences={preferences}
@@ -994,13 +954,7 @@ export default function App() {
             )}
 
             {activeTab === 'settings' && (
-              <motion.div
-                key="settings-tab"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18 }}
-              >
+              <motion.div key="settings-tab" {...tabMotion}>
                 <SettingsView
                   preferences={preferences}
                   onUpdatePreferences={savePreferencesState}
@@ -1012,114 +966,99 @@ export default function App() {
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </main>
 
-        {/* Active Set Logger Pop-up Screen (Centered Modal) */}
+        {/* Dialogs. Each one renders a <Sheet>, which needs AnimatePresence for its exit. */}
         <AnimatePresence>
           {activeLoggingExercise && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="active-logger-title"
-              className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-black/60 backdrop-blur-md overflow-y-auto"
-              onClick={() => setActiveLoggingExercise(null)}
-            >
-              <motion.div
-                key="logger"
-                initial={{ opacity: 0, scale: 0.96, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 12 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="w-full max-w-lg my-auto relative"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ActiveSetLogger
-                  exercise={activeLoggingExercise}
-                  partnerExercise={
-                    activeLoggingExercise.supersetWithExerciseId
-                      ? exercises.find((e) => e.id === activeLoggingExercise.supersetWithExerciseId)
-                      : undefined
-                  }
-                  onSaveSession={handleSaveWorkoutSession}
-                  onCancel={() => setActiveLoggingExercise(null)}
-                />
-              </motion.div>
-            </div>
+            <ActiveSetLogger
+              key="logger"
+              exercise={activeLoggingExercise}
+              partnerExercise={
+                activeLoggingExercise.supersetWithExerciseId
+                  ? exercises.find((e) => e.id === activeLoggingExercise.supersetWithExerciseId)
+                  : undefined
+              }
+              onSaveSession={handleSaveWorkoutSession}
+              onCancel={() => setActiveLoggingExercise(null)}
+            />
+          )}
+
+          {editingExercise !== null && (
+            <ExerciseModal
+              key="exercise"
+              exercise={editingExercise}
+              allExercises={exercises}
+              onSave={handleSaveExercise}
+              onClose={() => {
+                setEditingExercise(null);
+                setAssociateNewExerciseWithGroup(null);
+              }}
+            />
+          )}
+
+          {editingGroup !== null && (
+            <GroupModal
+              key="group"
+              group={editingGroup}
+              onSave={handleSaveGroup}
+              onClose={() => setEditingGroup(null)}
+            />
+          )}
+
+          {linkingGroup !== null && (
+            <LinkExerciseModal
+              key="link"
+              group={linkingGroup}
+              allExercises={exercises}
+              onSave={handleSaveLinkedExercises}
+              onCreateNew={() => {
+                setAssociateNewExerciseWithGroup(linkingGroup.id);
+                setEditingExercise(undefined);
+                setLinkingGroup(null); // safely pivot
+              }}
+              onClose={() => setLinkingGroup(null)}
+            />
+          )}
+
+          {analyticsExercise && (
+            <ProgressionAnalyticsModal
+              key="analytics"
+              onClose={() => setAnalyticsExercise(null)}
+              exercise={analyticsExercise}
+              history={history}
+              onDeleteLog={handleDeleteExerciseLog}
+            />
+          )}
+
+          {/* Working weights and history are never part of a shared split */}
+          {sharingGroup && (
+            <ShareSplitModal
+              key="share"
+              onClose={() => setSharingGroup(null)}
+              group={sharingGroup}
+              allExercises={exercises}
+            />
+          )}
+
+          {isImportModalOpen && (
+            <ImportSplitModal
+              key="import"
+              onClose={() => {
+                setIsImportModalOpen(false);
+                setPreloadedImportPayload(null);
+              }}
+              preloadedPayload={preloadedImportPayload}
+              existingExercises={exercises}
+              existingGroups={groups}
+              weightUnit={preferences.weightUnit}
+              onImportSplit={handleImportSplit}
+            />
           )}
         </AnimatePresence>
 
-        {/* Modal for Creating or Editing Exercises */}
-        {editingExercise !== null && (
-          <ExerciseModal
-            exercise={editingExercise}
-            allExercises={exercises}
-            onSave={handleSaveExercise}
-            onClose={() => {
-              setEditingExercise(null);
-              setAssociateNewExerciseWithGroup(null);
-            }}
-          />
-        )}
-
-        {/* Modal for Creating or Editing splits */}
-        {editingGroup !== null && (
-          <GroupModal
-            group={editingGroup}
-            onSave={handleSaveGroup}
-            onClose={() => setEditingGroup(null)}
-          />
-        )}
-
-        {/* Modal for mapping exercises inside a split */}
-        {linkingGroup !== null && (
-          <LinkExerciseModal
-            group={linkingGroup}
-            allExercises={exercises}
-            onSave={handleSaveLinkedExercises}
-            onCreateNew={() => {
-              setAssociateNewExerciseWithGroup(linkingGroup.id);
-              setEditingExercise(undefined);
-              setLinkingGroup(null); // safely pivot
-            }}
-            onClose={() => setLinkingGroup(null)}
-          />
-        )}
-      </main>
-
-      {/* Progression Analytics Modal (hides background scenery and main feed for total focus) */}
-      {analyticsExercise && (
-        <ProgressionAnalyticsModal
-          isOpen={Boolean(analyticsExercise)}
-          onClose={() => setAnalyticsExercise(null)}
-          exercise={analyticsExercise}
-          history={history}
-          onDeleteLog={handleDeleteExerciseLog}
-        />
-      )}
-
-      {/* Share Split Modal (history and weights strictly excluded) */}
-      {sharingGroup && (
-        <ShareSplitModal
-          isOpen={Boolean(sharingGroup)}
-          onClose={() => setSharingGroup(null)}
-          group={sharingGroup}
-          allExercises={exercises}
-        />
-      )}
-
-      {/* Import Split Modal */}
-      <ImportSplitModal
-        isOpen={isImportModalOpen}
-        onClose={() => {
-          setIsImportModalOpen(false);
-          setPreloadedImportPayload(null);
-        }}
-        preloadedPayload={preloadedImportPayload}
-        existingExercises={exercises}
-        existingGroups={groups}
-        weightUnit={preferences.weightUnit}
-        onImportSplit={handleImportSplit}
-      />
-    </div>
+        <Toasts promotion={promotionToast} banner={appBannerMessage} />
+      </div>
+    </MotionConfig>
   );
 }

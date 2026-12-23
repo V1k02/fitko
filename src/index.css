@@ -1,9 +1,36 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "@fontsource-variable/mona-sans/wdth.css";
 @import "tailwindcss";
 
+/*
+ * Racing green, ivory, livery yellow.
+ * Ivory carries every action. Gold means one thing only: a target was hit, or a goal is set.
+ */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --color-ground: #0b1d16;
+  --color-panel: #122a20;
+  --color-raised: #1b3a2d;
+  --color-raised-hover: #234838;
+  --color-line: rgb(245 241 230 / 0.1);
+  --color-line-strong: rgb(245 241 230 / 0.2);
+
+  --color-ivory: #f5f1e6;
+  --color-ivory-hover: #ffffff;
+  --color-muted: #a9bfb2;
+  --color-faint: #86a093;
+  --color-ink: #0e2219;
+
+  --color-gold: #f4c03e;
+  --color-gold-ink: #231b04;
+  --color-danger: #ff927c;
+  --color-danger-ink: #2b0a03;
+
+  --radius-control: 0.875rem;
+  --radius-panel: 1.25rem;
+  --radius-sheet: 1.75rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root {
@@ -15,22 +42,19 @@
 html {
   overflow-x: hidden;
   min-height: 100%;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  background-color: var(--color-ground);
 }
 
 body {
-  background-color: #06080b;
-  color: #f4f5f7;
+  background-color: var(--color-ground);
+  color: var(--color-ivory);
   font-family: var(--font-sans);
-  overflow-x: hidden;
-  min-height: 100%;
+  overflow-x: clip;
   min-height: 100vh;
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root {
@@ -42,135 +66,117 @@ body {
   width: 100%;
 }
 
-/* Prevent iOS auto-zoom on input/select/textarea focus */
-input, select, textarea {
+::selection {
+  background: var(--color-gold);
+  color: var(--color-gold-ink);
+}
+
+@layer base {
+  button,
+  label,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ivory);
+    outline-offset: 2px;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  /* Headings: the wide cut of the family */
+  .display {
+    font-stretch: 116%;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  /* Instrument numerals: weights, reps, body weight */
+  .figure {
+    font-stretch: 125%;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-ground);
+    color: var(--color-ivory);
+    padding: 0.625rem 0.875rem;
+    font-size: 1rem;
+    font-weight: 500;
+    transition: border-color 0.15s;
+  }
+  .field::placeholder {
+    color: var(--color-faint);
+    font-weight: 400;
+  }
+  .field:hover {
+    border-color: rgb(245 241 230 / 0.32);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-ivory);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* iOS zooms the page when a focused input is under 16px */
+input,
+select,
+textarea {
   touch-action: manipulation;
 }
 
-/* Instantly suppress mobile navigation bar when typing or keyboard is active without transforming fixed layers */
+/* Suppress the tab bar the moment typing starts, without transforming fixed layers */
 @media (max-width: 767px) {
   html.keyboard-open nav[aria-label="Mobile navigation"],
   body.keyboard-open nav[aria-label="Mobile navigation"],
   body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus) nav[aria-label="Mobile navigation"],
   nav[aria-label="Mobile navigation"].nav-keyboard-hidden {
     display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
   }
 }
 
-@media screen and (max-width: 768px) {
-  input[type="text"],
-  input[type="number"],
-  input[type="date"],
-  input[type="email"],
-  input[type="password"],
-  input[type="search"],
-  input[type="tel"],
-  input[type="url"],
-  select,
-  textarea {
-    font-size: 16px !important;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 
-/* Tabular figures for fast eye scan of weights & reps */
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+/* The in-app "Reduce motion" setting does the same thing */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
 }
-
-/* Liquid Glass System (Apple visionOS / macOS inspired optical acrylic) */
-.glass-primary {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%), rgba(8, 12, 20, 0.38);
-  backdrop-filter: blur(24px) saturate(200%) contrast(105%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%) contrast(105%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 
-    0 20px 48px -10px rgba(0, 0, 0, 0.45),
-    0 0 0 1px rgba(255, 255, 255, 0.04),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.40),
-    inset 0 0 20px 0 rgba(255, 255, 255, 0.02);
-}
-
-.glass-secondary {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%), rgba(8, 12, 20, 0.32);
-  backdrop-filter: blur(20px) saturate(190%) contrast(105%);
-  -webkit-backdrop-filter: blur(20px) saturate(190%) contrast(105%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 
-    0 12px 32px -8px rgba(0, 0, 0, 0.38),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.32);
-}
-
-.glass-tertiary {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(16px) saturate(170%);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.20);
-}
-
-.glass-interactive {
-  background: rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(14px) saturate(170%);
-  -webkit-backdrop-filter: blur(14px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2), inset 0 1px 0 0 rgba(255, 255, 255, 0.25);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.glass-interactive:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
-  transform: translateY(-1px);
-}
-.glass-interactive:active {
-  transform: scale(0.98);
-}
-
-/* Nav Bar Glass - Floating Crystalline Pill */
-.glass-nav {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 100%), rgba(8, 12, 20, 0.40);
-  backdrop-filter: blur(30px) saturate(210%) contrast(105%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%) contrast(105%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 
-    0 24px 56px -12px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.05),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 16px 0 rgba(255, 255, 255, 0.03);
-  transform: translate3d(0, 0, 0);
-  -webkit-transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-
-/* Text legibility protector over vivid liquid glass */
-.text-glass-title {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-.text-glass-stat {
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
-}
-
-/* Smooth custom scrollbars */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
-}
-
-.pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));
-}
-
