@@ -5,10 +5,11 @@ import { Minus, Plus, MoreHorizontal } from 'lucide-react';
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 
 type ButtonVariant = 'primary' | 'quiet' | 'ghost' | 'danger';
+type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
-  size?: 'sm' | 'md' | 'lg';
+  size?: ButtonSize;
 }
 
 const buttonBase =
@@ -27,7 +28,7 @@ const buttonSizes = {
   lg: 'min-h-13 px-5 text-base',
 };
 
-export const buttonClass = (variant: ButtonVariant = 'quiet', size: 'sm' | 'md' | 'lg' = 'md') =>
+export const buttonClass = (variant: ButtonVariant = 'quiet', size: ButtonSize = 'md') =>
   cx(buttonBase, buttonVariants[variant], buttonSizes[size]);
 
 export const Button: React.FC<ButtonProps> = ({
@@ -36,7 +37,7 @@ export const Button: React.FC<ButtonProps> = ({
   type = 'button',
   className,
   ...rest
-}) => <button type={type} className={cx(buttonClass(variant as ButtonVariant, size), className)} {...rest} />;
+}) => <button type={type} className={cx(buttonClass(variant as ButtonVariant, size as ButtonSize), className)} {...rest} />;
 
 interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;

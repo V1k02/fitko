@@ -2,32 +2,32 @@
   "name": "LIFT.LOGIC",
   "short_name": "LIFT.LOGIC",
   "description": "Offline workout splits tracker with automated progressive overload logic.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0b1d16",
   "theme_color": "#0b1d16",
   "icons": [
     {
-      "src": "/icon.png?v=2",
+      "src": "icon.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon.png?v=2",
+      "src": "icon.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon.png?v=2",
+      "src": "icon.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icon.png?v=2",
+      "src": "icon.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
