@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Exercise, WorkoutSession, PerformedSet, ExerciseSession, WorkoutGroup, BodyMeasurementLog, UserPreferences } from './types';
 import { getInitialExercises, getInitialWorkoutGroups, consolidateWorkoutHistory } from './utils/workoutUtils';
 import { ActiveSetLogger } from './components/ActiveSetLogger';
@@ -8,7 +8,7 @@ import { LinkExerciseModal } from './components/LinkExerciseModal';
 import { BodyTracker } from './components/BodyTracker';
 import { WorkoutView } from './components/WorkoutView';
 import { SettingsView } from './components/SettingsView';
-import { Navigation, NavigationTab } from './components/Navigation';
+import { DesktopHeader, MobileNav, NavigationTab } from './components/Navigation';
 import { NatureBackground } from './components/NatureBackground';
 import { ProgressionAnalyticsModal } from './components/ProgressionAnalyticsModal';
 import { ShareSplitModal } from './components/ShareSplitModal';
@@ -155,6 +155,7 @@ export default function App() {
   const [bodyLogs, setBodyLogs] = useState<BodyMeasurementLog[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>({ weightUnit: 'kg', sizeUnit: 'cm' });
   const { isKeyboardOpen } = useMobileViewportFix();
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   // Interactive UI routers
   const [activeLoggingExercise, setActiveLoggingExercise] = useState<Exercise | null>(null);
@@ -712,7 +713,7 @@ export default function App() {
 
     handleSetActiveGroupId('all_exercises');
     setActiveTab('workouts');
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
     showBanner('All data cleared.', 'success');
   };
 
@@ -863,6 +864,12 @@ export default function App() {
     e.target.value = '';
   };
 
+  const handleSelectTab = (tab: NavigationTab) => {
+    setIsLoggingBodyStats(false);
+    if (tab !== activeTab) scrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+    setActiveTab(tab);
+  };
+
   const tabMotion = {
     initial: { opacity: 0, y: 10 },
     animate: { opacity: 1, y: 0 },
@@ -872,101 +879,83 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={preferences.reduceMotion ? 'always' : 'user'}>
-      <div className="relative min-h-dvh w-full overflow-x-clip">
-        <NatureBackground
-          selectedId={preferences.selectedBackgroundId}
-          autoRotate={preferences.autoRotateBackground}
-          intensity={preferences.glassIntensity}
-          reduceMotion={preferences.reduceMotion}
-        />
+      {/* The document itself never scrolls: see the shell rules in index.css */}
+      <div className="app-shell">
+        <motion.div layoutScroll ref={scrollRef} className="app-scroll">
+          <NatureBackground
+            selectedId={preferences.selectedBackgroundId}
+            autoRotate={preferences.autoRotateBackground}
+            intensity={preferences.glassIntensity}
+            reduceMotion={preferences.reduceMotion}
+          />
 
-        <Navigation
-          activeTab={activeTab}
-          isKeyboardOpen={isKeyboardOpen}
-          isHidden={
-            Boolean(
-              activeLoggingExercise ||
-              isSplitHistoryOpen ||
-              editingExercise !== null ||
-              isLoggingBodyStats ||
-              editingGroup !== null ||
-              linkingGroup !== null ||
-              sharingGroup !== null ||
-              isImportModalOpen ||
-              analyticsExercise !== null
-            )
-          }
-          onSelectTab={(tab) => {
-            if (isLoggingBodyStats) {
-              setIsLoggingBodyStats(false);
-            }
-            if (tab !== activeTab) window.scrollTo({ top: 0, behavior: 'instant' });
-            setActiveTab(tab);
-          }}
-        />
+          <DesktopHeader activeTab={activeTab} onSelectTab={handleSelectTab} />
 
-        <main className="relative z-10 mx-auto w-full max-w-xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-20 lg:max-w-5xl lg:px-8">
-          <AnimatePresence mode="wait">
-            {activeTab === 'workouts' && (
-              <motion.div key="workouts-tab" {...tabMotion}>
-                <WorkoutView
-                  exercises={exercises}
-                  history={history}
-                  groups={groups}
-                  activeGroupId={activeGroupId}
-                  setActiveGroupId={handleSetActiveGroupId}
-                  onStartLogging={(ex) => setActiveLoggingExercise(ex)}
-                  onEditExercise={(ex) => {
-                    setAssociateNewExerciseWithGroup(activeGroupId !== 'all_exercises' ? activeGroupId : null);
-                    setEditingExercise(ex);
-                  }}
-                  onDeleteExercise={handleDeleteExercise}
-                  onDeleteExerciseLog={handleDeleteExerciseLog}
-                  onOpenAnalytics={(ex) => setAnalyticsExercise(ex)}
-                  onShareGroup={(g) => setSharingGroup(g)}
-                  onOpenImport={() => {
-                    setPreloadedImportPayload(null);
-                    setIsImportModalOpen(true);
-                  }}
-                  onEditGroup={(g) => setEditingGroup(g)}
-                  onDeleteGroup={handleDeleteGroup}
-                  onLinkGroup={(g) => setLinkingGroup(g)}
-                  onReorderGroupExercises={handleReorderGroupExercises}
-                  onReorderGlobalExercises={handleReorderGlobalExercises}
-                  isSplitHistoryOpen={isSplitHistoryOpen}
-                  setIsSplitHistoryOpen={setIsSplitHistoryOpen}
-                />
-              </motion.div>
-            )}
+          <main className="relative z-10 mx-auto w-full max-w-xl px-4 pb-10 sm:px-6 md:pb-20 lg:max-w-5xl lg:px-8">
+            <AnimatePresence mode="wait">
+              {activeTab === 'workouts' && (
+                <motion.div key="workouts-tab" {...tabMotion}>
+                  <WorkoutView
+                    exercises={exercises}
+                    history={history}
+                    groups={groups}
+                    activeGroupId={activeGroupId}
+                    setActiveGroupId={handleSetActiveGroupId}
+                    onStartLogging={(ex) => setActiveLoggingExercise(ex)}
+                    onEditExercise={(ex) => {
+                      setAssociateNewExerciseWithGroup(activeGroupId !== 'all_exercises' ? activeGroupId : null);
+                      setEditingExercise(ex);
+                    }}
+                    onDeleteExercise={handleDeleteExercise}
+                    onDeleteExerciseLog={handleDeleteExerciseLog}
+                    onOpenAnalytics={(ex) => setAnalyticsExercise(ex)}
+                    onShareGroup={(g) => setSharingGroup(g)}
+                    onOpenImport={() => {
+                      setPreloadedImportPayload(null);
+                      setIsImportModalOpen(true);
+                    }}
+                    onEditGroup={(g) => setEditingGroup(g)}
+                    onDeleteGroup={handleDeleteGroup}
+                    onLinkGroup={(g) => setLinkingGroup(g)}
+                    onReorderGroupExercises={handleReorderGroupExercises}
+                    onReorderGlobalExercises={handleReorderGlobalExercises}
+                    isSplitHistoryOpen={isSplitHistoryOpen}
+                    setIsSplitHistoryOpen={setIsSplitHistoryOpen}
+                  />
+                </motion.div>
+              )}
 
-            {activeTab === 'body' && (
-              <motion.div key="body-tab" {...tabMotion}>
-                <BodyTracker
-                  logs={bodyLogs}
-                  preferences={preferences}
-                  onSaveLog={handleSaveBodyLog}
-                  onDeleteLog={handleDeleteBodyLog}
-                  onUpdatePreferences={savePreferencesState}
-                  isLoggingBodyStats={isLoggingBodyStats}
-                  setIsLoggingBodyStats={setIsLoggingBodyStats}
-                />
-              </motion.div>
-            )}
+              {activeTab === 'body' && (
+                <motion.div key="body-tab" {...tabMotion}>
+                  <BodyTracker
+                    logs={bodyLogs}
+                    preferences={preferences}
+                    onSaveLog={handleSaveBodyLog}
+                    onDeleteLog={handleDeleteBodyLog}
+                    onUpdatePreferences={savePreferencesState}
+                    isLoggingBodyStats={isLoggingBodyStats}
+                    setIsLoggingBodyStats={setIsLoggingBodyStats}
+                  />
+                </motion.div>
+              )}
 
-            {activeTab === 'settings' && (
-              <motion.div key="settings-tab" {...tabMotion}>
-                <SettingsView
-                  preferences={preferences}
-                  onUpdatePreferences={savePreferencesState}
-                  onExportData={handleExportData}
-                  onImportData={handleImportData}
-                  onClearAllData={handleClearAllData}
-                  onRestoreSampleData={handleRestoreSampleData}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </main>
+              {activeTab === 'settings' && (
+                <motion.div key="settings-tab" {...tabMotion}>
+                  <SettingsView
+                    preferences={preferences}
+                    onUpdatePreferences={savePreferencesState}
+                    onExportData={handleExportData}
+                    onImportData={handleImportData}
+                    onClearAllData={handleClearAllData}
+                    onRestoreSampleData={handleRestoreSampleData}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </main>
+        </motion.div>
+
+        <MobileNav activeTab={activeTab} onSelectTab={handleSelectTab} isKeyboardOpen={isKeyboardOpen} />
 
         {/* Dialogs. Each one renders a <Sheet>, which needs AnimatePresence for its exit. */}
         <AnimatePresence>

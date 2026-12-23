@@ -39,9 +39,15 @@
   text-size-adjust: 100%;
 }
 
+/*
+ * App shell. The document never scrolls: `.app-scroll` does, with the tab bar as a normal block
+ * below it. Nothing the user sees depends on `position: fixed`, which iOS displaces when the
+ * keyboard opens in Home Screen mode.
+ */
 html {
-  overflow-x: hidden;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--color-ground);
 }
 
@@ -49,21 +55,37 @@ body {
   background-color: var(--color-ground);
   color: var(--color-ivory);
   font-family: var(--font-sans);
-  overflow-x: clip;
-  min-height: 100vh;
-  min-height: 100dvh;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overflow: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
 
-#root {
-  min-height: 100vh;
-  min-height: 100dvh;
+/* No browser toolbars here, and unlike dvh this cannot be left stale by the keyboard */
+@media (display-mode: standalone) {
+  body {
+    height: 100vh;
+  }
+}
+
+.app-shell {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
+}
+
+.app-scroll {
   position: relative;
-  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 ::selection {
@@ -152,16 +174,6 @@ input,
 select,
 textarea {
   touch-action: manipulation;
-}
-
-/* Suppress the tab bar the moment typing starts, without transforming fixed layers */
-@media (max-width: 767px) {
-  html.keyboard-open nav[aria-label="Mobile navigation"],
-  body.keyboard-open nav[aria-label="Mobile navigation"],
-  body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus) nav[aria-label="Mobile navigation"],
-  nav[aria-label="Mobile navigation"].nav-keyboard-hidden {
-    display: none !important;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -21,12 +21,12 @@ const enter = {
   transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] as const },
 };
 
-/** Fixed to the top of the screen, so messages are seen on every tab and at any scroll position. */
+/** Pinned to the top of the app shell, so messages are seen on every tab and at any scroll position. */
 export const Toasts: React.FC<ToastsProps> = ({ promotion, banner }) =>
   createPortal(
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[80] mx-auto flex max-w-md flex-col gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]"
+      className="pointer-events-none absolute inset-x-0 top-0 z-[80] mx-auto flex max-w-md flex-col gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]"
     >
       <AnimatePresence>
         {promotion && (

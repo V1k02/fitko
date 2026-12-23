@@ -1,15 +1,7 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
-
-let locks = 0;
-const lockScroll = () => {
-  if (locks++ === 0) document.documentElement.style.overflow = 'hidden';
-  return () => {
-    if (--locks === 0) document.documentElement.style.overflow = '';
-  };
-};
 
 interface SheetProps {
   title: React.ReactNode;
@@ -30,8 +22,6 @@ export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-
-  useEffect(() => lockScroll(), []);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -68,8 +58,17 @@ export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children
     };
   }, []);
 
+  // Browsers skip the blur event when a focused field is removed, so the keyboard would seem to stay open
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    return () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panel?.contains(active)) active.blur();
+    };
+  }, []);
+
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+    <div className="absolute inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -89,7 +88,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 40, transition: { duration: 0.16, ease: 'easeIn' } }}
         transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
-        className={`relative flex max-h-[94dvh] w-full flex-col rounded-t-sheet bg-panel outline-none sm:max-h-[88dvh] sm:rounded-sheet ${
+        className={`relative flex max-h-[94%] w-full flex-col rounded-t-sheet bg-panel outline-none sm:max-h-[94%] sm:rounded-sheet ${
           size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md'
         }`}
       >

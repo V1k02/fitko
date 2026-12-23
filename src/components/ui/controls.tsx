@@ -202,18 +202,19 @@ export const Menu: React.FC<{ label: string; items: MenuItem[] }> = ({ label, it
       buttons[(i + step + buttons.length) % buttons.length]?.focus();
     };
     // The tail of a flick should not dismiss a menu that was only just opened
-    const openedAt = window.scrollY;
+    const openedAt = triggerRef.current?.getBoundingClientRect().top ?? 0;
     const onScroll = () => {
-      if (Math.abs(window.scrollY - openedAt) > 24) close();
+      const top = triggerRef.current?.getBoundingClientRect().top ?? 0;
+      if (Math.abs(top - openedAt) > 24) close();
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', close);
     };
   }, [open]);
