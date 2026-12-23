@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import { Dumbbell, Ruler, Settings2 } from 'lucide-react';
 
 export type NavigationTab = 'workouts' | 'body' | 'settings';
@@ -7,71 +8,58 @@ export type NavigationTab = 'workouts' | 'body' | 'settings';
 interface NavigationProps {
   activeTab: NavigationTab;
   onSelectTab: (tab: NavigationTab) => void;
-  quickStat?: string;
   isKeyboardOpen?: boolean;
   isHidden?: boolean;
 }
 
+const TABS: Array<{ id: NavigationTab; label: string; icon: React.ElementType }> = [
+  { id: 'workouts', label: 'Train', icon: Dumbbell },
+  { id: 'body', label: 'Body', icon: Ruler },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+];
+
+export const Wordmark: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <span className={`display text-[0.9375rem] tracking-normal text-ivory ${className}`}>LIFT.LOGIC</span>
+);
+
 export const Navigation: React.FC<NavigationProps> = ({
   activeTab,
   onSelectTab,
-  quickStat,
   isKeyboardOpen = false,
   isHidden = false,
 }) => {
-  const tabs: Array<{ id: NavigationTab; label: string; icon: React.ElementType }> = [
-    { id: 'workouts', label: 'Lifts & Splits', icon: Dumbbell },
-    { id: 'body', label: 'Body Tracker', icon: Ruler },
-    { id: 'settings', label: 'Settings', icon: Settings2 },
-  ];
-
-  const shouldHide = isKeyboardOpen || isHidden;
+  const hideMobile = isKeyboardOpen || isHidden;
 
   const mobileNav = (
     <nav
       aria-label="Mobile navigation"
-      className={`md:hidden fixed inset-x-0 bottom-0 z-40 justify-center px-4 pointer-events-none transition-opacity duration-150 ${
-        shouldHide ? 'opacity-0 pointer-events-none invisible nav-keyboard-hidden' : 'opacity-100 flex'
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ground pb-[env(safe-area-inset-bottom,0px)] md:hidden ${
+        hideMobile ? 'nav-keyboard-hidden invisible' : ''
       }`}
-      style={{
-        paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
-        WebkitTransform: 'translate3d(0, 0, 0)',
-        transform: 'translate3d(0, 0, 0)',
-        WebkitBackfaceVisibility: 'hidden',
-        backfaceVisibility: 'hidden',
-      }}
+      style={{ transform: 'translate3d(0, 0, 0)', WebkitBackfaceVisibility: 'hidden', backfaceVisibility: 'hidden' }}
     >
-      <div className="glass-nav rounded-full px-2 py-1.5 flex items-center justify-around w-full max-w-md pointer-events-auto shadow-2xl">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+      <div className="mx-auto grid max-w-md grid-cols-3">
+        {TABS.map(({ id, label, icon: Icon }) => {
+          const isActive = activeTab === id;
           return (
             <button
-              key={tab.id}
-              onClick={() => onSelectTab(tab.id)}
-              className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-full transition-all cursor-pointer relative min-w-[58px] ${
-                isActive
-                  ? 'text-white'
-                  : 'text-white/50 hover:text-white/80 active:scale-95'
+              key={id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelectTab(id)}
+              className={`relative flex min-h-16 flex-col items-center justify-center gap-1 transition-colors ${
+                isActive ? 'text-ivory' : 'text-faint hover:text-muted'
               }`}
             >
               {isActive && (
-                <div className="absolute inset-0 bg-white/15 rounded-full border border-white/20 -z-10 animate-in fade-in zoom-in-95 duration-150" />
+                <motion.span
+                  layoutId="tab-marker"
+                  transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-x-8 -top-px h-0.5 rounded-full bg-ivory"
+                />
               )}
-              <Icon
-                size={19}
-                className={`transition-transform duration-200 ${
-                  isActive ? 'text-emerald-400 scale-110' : 'text-white/60'
-                }`}
-                strokeWidth={isActive ? 2.4 : 1.9}
-              />
-              <span
-                className={`text-[9.5px] mt-0.5 tracking-tight ${
-                  isActive ? 'font-bold text-white' : 'font-medium text-white/50'
-                }`}
-              >
-                {tab.label}
-              </span>
+              <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
+              <span className="text-xs font-semibold">{label}</span>
             </button>
           );
         })}
@@ -81,67 +69,32 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   return (
     <>
-      {/* ========================================================================= */}
-      {/* Desktop / Tablet Top Glass Navigation Bar                                */}
-      {/* ========================================================================= */}
-      <header
-        className={`hidden md:flex fixed top-4 inset-x-0 z-40 justify-center px-6 pointer-events-none transition-opacity duration-150 ${
-          shouldHide ? 'opacity-0 pointer-events-none invisible' : 'opacity-100'
-        }`}
-      >
-        <div className="glass-nav rounded-2xl px-5 py-2.5 flex items-center justify-between gap-8 max-w-4xl w-full pointer-events-auto">
-          {/* Brand */}
-          <button
-            onClick={() => onSelectTab('workouts')}
-            className="flex items-center gap-2.5 cursor-pointer text-left transition-opacity hover:opacity-90"
-          >
-            <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center border border-white/15">
-              <Dumbbell size={16} className="text-emerald-400" />
-            </div>
-            <div>
-              <span className="text-sm font-bold tracking-tight text-white block leading-none">
-                LIFT<span className="text-emerald-400">.</span>LOGIC
-              </span>
-              <span className="text-[10px] text-white/50 font-medium tracking-wide">
-                Personal Log
-              </span>
-            </div>
+      <header className="absolute inset-x-0 top-0 z-30 hidden md:block">
+        <div className="mx-auto flex h-20 max-w-5xl items-center justify-between px-8">
+          <button type="button" onClick={() => onSelectTab('workouts')} aria-label="LIFT.LOGIC, go to Train">
+            <Wordmark className="text-lg" />
           </button>
-
-          {/* Center Tabs */}
-          <nav className="flex items-center gap-1 bg-black/25 p-1 rounded-xl border border-white/5">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
+          <nav aria-label="Main navigation" className="flex gap-1">
+            {TABS.map(({ id, label }) => {
+              const isActive = activeTab === id;
               return (
                 <button
-                  key={tab.id}
-                  onClick={() => onSelectTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-white/15 text-white shadow-sm border border-white/15'
-                      : 'text-white/60 hover:text-white hover:bg-white/5'
+                  key={id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectTab(id)}
+                  className={`min-h-11 rounded-control px-4 text-[0.9375rem] font-semibold transition-colors ${
+                    isActive ? 'bg-ivory text-ink' : 'text-ivory hover:bg-raised'
                   }`}
                 >
-                  <Icon size={14} className={isActive ? 'text-emerald-400' : 'text-white/50'} />
-                  <span>{tab.label}</span>
+                  {label}
                 </button>
               );
             })}
           </nav>
-
-          {/* Quick Stat Pill */}
-          {quickStat && (
-            <div className="text-[11px] font-mono text-white/60 bg-white/5 px-2.5 py-1 rounded-lg border border-white/5">
-              {quickStat}
-            </div>
-          )}
         </div>
       </header>
 
-      {/* ========================================================================= */}
-      {/* Mobile Floating Liquid Glass Bottom Bar (Rendered in document.body)      */}
-      {/* ========================================================================= */}
       {typeof document !== 'undefined' ? createPortal(mobileNav, document.body) : mobileNav}
     </>
   );

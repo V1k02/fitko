@@ -64,8 +64,8 @@ export const NATURE_BACKGROUNDS: NaturePhoto[] = [
   },
   {
     id: 'dark-blue',
-    title: 'Classic Dark Blue',
-    subtitle: 'Original Deep Navy Canvas',
+    title: 'No photo',
+    subtitle: 'Solid racing green',
     url: '',
     thumbnailUrl: '',
     theme: 'solid',
