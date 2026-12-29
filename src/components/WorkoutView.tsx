@@ -6,7 +6,7 @@ import { daysAgo, plural, relativeDay } from '../utils/display';
 import { ExerciseCard } from './ExerciseCard';
 import { PageHeader } from './PageHeader';
 import { WeekStrip } from './WeekStrip';
-import { WorkoutHistoryModal } from './WorkoutHistoryModal';
+import { HistoryView, WorkoutHistoryModal } from './WorkoutHistoryModal';
 import { Button, Menu, MenuItem } from './ui/controls';
 
 interface ReorderableExerciseItemProps {
@@ -114,6 +114,11 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   const [localShowHistory, setLocalShowHistory] = useState<boolean>(false);
   const showHistory = isSplitHistoryOpen !== undefined ? isSplitHistoryOpen : localShowHistory;
   const setShowHistory = setIsSplitHistoryOpen || setLocalShowHistory;
+  const [historyStart, setHistoryStart] = useState<{ view: HistoryView; day?: Date }>({ view: 'calendar' });
+  const openHistory = (view: HistoryView, day?: Date) => {
+    setHistoryStart({ view, day });
+    setShowHistory(true);
+  };
 
   // Active split group filtering
   const activeGroup = groups.find((g) => g.id === activeGroupId);
@@ -235,7 +240,11 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
 
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
         <aside className="lg:order-2">
-          <WeekStrip history={history} onOpen={() => setShowHistory(true)} />
+          <WeekStrip
+            history={history}
+            onOpenDay={(day) => openHistory('calendar', day)}
+            onOpenAll={() => openHistory('list')}
+          />
         </aside>
 
         <section aria-label="Lifts" className="lg:order-1">
@@ -331,6 +340,8 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
             history={history}
             exercises={exercises}
             groups={groups}
+            initialView={historyStart.view}
+            initialDay={historyStart.day}
             onSelectSplit={(groupId) => {
               setActiveGroupId(groupId);
               setShowHistory(false);

@@ -10,6 +10,8 @@ interface SheetProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'md' | 'lg';
+  /** Keep one height whatever the content, so controls stay put while it changes */
+  tall?: boolean;
   id?: string;
 }
 
@@ -17,7 +19,7 @@ interface SheetProps {
  * Every dialog in the app. Rises from the bottom edge on phones, centred on larger screens.
  * Mount it inside <AnimatePresence> to get the exit animation.
  */
-export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children, footer, size = 'md', id }) => {
+export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children, footer, size = 'md', tall = false, id }) => {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -90,7 +92,7 @@ export const Sheet: React.FC<SheetProps> = ({ title, subtitle, onClose, children
         transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
         className={`relative flex max-h-[94%] w-full flex-col rounded-t-sheet bg-panel outline-none sm:max-h-[94%] sm:rounded-sheet ${
           size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md'
-        }`}
+        } ${tall ? 'h-[94%] sm:h-[min(94%,50rem)]' : ''}`}
       >
         <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-6">
           <div className="min-w-0 pt-1">
