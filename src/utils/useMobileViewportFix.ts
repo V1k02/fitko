@@ -38,9 +38,6 @@ const forceDocumentPosition = () => {
   root.style.height = height;
 };
 
-/** No phone keyboard is shorter than this, and the status bar and home indicator are both smaller. */
-const MIN_KEYBOARD_HEIGHT = 120;
-
 /**
  * Status bar height by portrait screen height. Where two models share a screen height this is the
  * larger one: a few pixels too many only adds background below the tab bar, too few would cut it off.
@@ -54,37 +51,28 @@ const STATUS_BAR: Record<number, number> = {
 };
 
 /**
- * From the iPhone Home Screen the page starts below the opaque status bar, but iOS can report the
- * full screen as its height, in CSS units and in script, which pushes the tab bar off the bottom.
- * So the shell is never taller than the screen minus the status bar. This relies on
+ * From the iPhone Home Screen the page starts below the opaque status bar, but the height iOS reports
+ * for it is unreliable: the full screen at launch, too short after the keyboard closes, and still the
+ * landscape height after turning back to portrait. In portrait the real height is always the screen
+ * minus the status bar, so it is worked out instead of measured. This relies on
  * `apple-mobile-web-app-status-bar-style` staying "black" in index.html.
- *
- * After the keyboard closes iOS can also report the shrunken height for good: a drop that large at
- * the same width is ignored.
  */
 const trackHomeScreenHeight = () => {
-  const isPhone = Math.min(window.screen.width, window.screen.height) < 600;
-  if (!isIosHomeScreen() || !isPhone) return () => {};
+  const shortSide = Math.min(window.screen.width, window.screen.height);
+  const longSide = Math.max(window.screen.width, window.screen.height);
+  if (!isIosHomeScreen() || shortSide >= 600) return () => {};
 
   const root = document.documentElement;
-  let width = 0;
-  let height = 0;
-  const measure = () => {
-    let next = Math.min(root.clientHeight, window.innerHeight);
+  const portraitHeight = longSide - (STATUS_BAR[longSide] ?? 62);
+  const update = () => {
+    const isPortrait = root.clientWidth <= shortSide;
     // The status bar is hidden in landscape
-    if (root.clientWidth < next) {
-      const screenHeight = Math.max(window.screen.width, window.screen.height);
-      next = Math.min(next, screenHeight - (STATUS_BAR[screenHeight] ?? 62));
-    }
-    if (root.clientWidth === width && next < height - MIN_KEYBOARD_HEIGHT) return;
-    width = root.clientWidth;
-    height = next;
-    document.body.style.height = `${height}px`;
+    document.body.style.height = `${isPortrait ? portraitHeight : Math.min(root.clientHeight, shortSide)}px`;
   };
 
-  measure();
-  // The root element is as tall as the viewport, so this catches every change
-  const observer = new ResizeObserver(measure);
+  update();
+  // The root element fills the viewport, so this catches every change
+  const observer = new ResizeObserver(update);
   observer.observe(root);
   return () => {
     observer.disconnect();
@@ -128,6 +116,16 @@ export function useMobileViewportFix() {
       }, 120);
     };
 
+    // iOS can also leave the document shifted after rotating
+    const onRotate = () => {
+      if (!isIosHomeScreen()) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        settle();
+        resetPosition();
+      }, 400);
+    };
+
     const onResume = () => {
       if (document.visibilityState === 'visible') settle();
     };
@@ -137,6 +135,7 @@ export function useMobileViewportFix() {
     document.addEventListener('focusout', onFocusOut);
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('pageshow', onResume);
+    window.addEventListener('orientationchange', onRotate);
     window.addEventListener('scroll', settle, { passive: true });
     vv?.addEventListener('resize', settle);
     vv?.addEventListener('scroll', settle);
@@ -147,6 +146,7 @@ export function useMobileViewportFix() {
       document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('visibilitychange', onResume);
       window.removeEventListener('pageshow', onResume);
+      window.removeEventListener('orientationchange', onRotate);
       window.removeEventListener('scroll', settle);
       vv?.removeEventListener('resize', settle);
       vv?.removeEventListener('scroll', settle);

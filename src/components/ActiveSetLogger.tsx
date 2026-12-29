@@ -92,18 +92,22 @@ export const ActiveSetLogger: React.FC<ActiveSetLoggerProps> = ({
   // For assisted exercises (incrementSize < 0, e.g. 40kg assistance, step -2.5kg):
   // Performing sets at current assistance or less (harder) satisfies progression requirement
   const isAssisted = exercise.incrementSize < 0;
-  const hitTargetMaxOnAll =
+  const meetsTarget =
     sets.length > 0 &&
     sets.every((s) => {
-      if (!s.completed || s.reps < exercise.targetMaxReps) return false;
+      if (s.reps < exercise.targetMaxReps) return false;
       if (isAssisted && exercise.workingWeight > 0) {
         return s.weight <= exercise.workingWeight;
       }
       return s.weight >= exercise.workingWeight;
     });
 
+  const hitTargetMaxOnAll = allCompleted && meetsTarget;
+  // With no set ticked off, saving logs every set as planned, so the plan itself can earn the increase
+  const willProgress = meetsTarget && (allCompleted || completedCount === 0);
+
   const nextCalculated = exercise.workingWeight + exercise.incrementSize;
-  const suggestedWeight = hitTargetMaxOnAll
+  const suggestedWeight = willProgress
     ? (isAssisted && exercise.workingWeight > 0 ? Math.max(0, nextCalculated) : nextCalculated)
     : exercise.workingWeight;
 
@@ -120,7 +124,7 @@ export const ActiveSetLogger: React.FC<ActiveSetLoggerProps> = ({
     }));
 
     // Save final weight as suggestedWeight (promoted) if criteria are reached, otherwise the custom manual weight choice
-    const finalWeightToSave = hitTargetMaxOnAll ? suggestedWeight : sessionWorkingWeight;
+    const finalWeightToSave = willProgress ? suggestedWeight : sessionWorkingWeight;
 
     onSaveSession(formattedSets, finalWeightToSave, note.trim() || undefined, {
       startedAt: openedAtRef.current,
