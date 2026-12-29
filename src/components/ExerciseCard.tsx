@@ -3,6 +3,7 @@ import { motion, AnimatePresence, DragControls } from 'motion/react';
 import { ArrowUp, Check, ChevronDown, GripVertical, Link2, Pencil, Trash2 } from 'lucide-react';
 import { Exercise, WorkoutSession } from '../types';
 import { daysAgo, longDate, plural, relativeDay, repRange, signed } from '../utils/display';
+import { mainLiftOf, supersetPartnerOf } from '../utils/alternatives';
 import { getExerciseHistory } from '../utils/exerciseHistory';
 import { Button, Menu } from './ui/controls';
 import { SetColumns } from './ui/SetColumns';
@@ -40,7 +41,9 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
 
   const log = useMemo(() => getExerciseHistory(exercise.id, history), [exercise.id, history]);
   const latest = log[log.length - 1];
-  const partner = allExercises.find((e) => e.id === exercise.supersetWithExerciseId);
+  // A superset belongs to the place in the split, so alternatives show it too
+  const main = mainLiftOf(exercise, allExercises);
+  const partner = supersetPartnerOf(exercise, allExercises);
 
   const doneToday = latest ? daysAgo(latest.date) === 0 : false;
   const wentUp = latest ? exercise.workingWeight > latest.weight : false;
@@ -68,7 +71,11 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             tabIndex={-1}
             aria-label={`Drag to reorder ${exercise.name}`}
             title="Drag to reorder"
-            onPointerDown={(e) => dragControls.start(e)}
+            onPointerDown={(e) => {
+              // Reordering, not swiping to an alternative
+              e.stopPropagation();
+              dragControls.start(e);
+            }}
             style={{ touchAction: 'none' }}
             className="inline-flex size-11 shrink-0 cursor-grab items-center justify-center rounded-control text-faint transition-colors select-none hover:bg-raised hover:text-ivory active:cursor-grabbing"
           >
@@ -90,11 +97,11 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
         />
       </div>
 
-      {exercise.isSuperset && (
+      {main.isSuperset && (
         <p id={`superset-badge-${exercise.id}`} className="mx-5 mt-2 flex items-start gap-2 text-sm leading-snug text-ivory">
           <Link2 size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden="true" />
           <span>
-            {exercise.supersetTag || 'Superset'}
+            {main.supersetTag || 'Superset'}
             {partner && ` with ${partner.name}, ${partner.workingWeight} kg`}
           </span>
         </p>
@@ -169,6 +176,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-hidden"
+            // Dragging along the chart reads values, it does not swipe the card
+            onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="border-t border-line px-5 pt-5 pb-3">
               {log.length === 0 ? (

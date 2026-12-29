@@ -18,6 +18,7 @@ import { parseSplitFromUrl } from './utils/shareSplitUtils';
 import { useMobileViewportFix } from './utils/useMobileViewportFix';
 import { Toasts } from './components/Toasts';
 import { plural } from './utils/display';
+import { mainLiftOf, mainLifts, removeLift, setAlternatives, supersetPartnerOf, withAlternatives } from './utils/alternatives';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 
 // Generates baseline mock history for body measurements on onboarding
@@ -239,11 +240,13 @@ export default function App() {
   // Load state from local storage on mount
   useEffect(() => {
     // 1. Exercises
+    let loadedExercises: Exercise[] = [];
     try {
       const storedExercises = safeGetItem('lift_progression_exercises');
       if (storedExercises) {
         const parsed = JSON.parse(storedExercises);
         if (Array.isArray(parsed)) {
+          loadedExercises = parsed;
           setExercises(parsed);
         } else {
           throw new Error('Invalid exercises format');
@@ -302,7 +305,7 @@ export default function App() {
       if (storedHistory) {
         const parsed = JSON.parse(storedHistory);
         if (Array.isArray(parsed)) {
-          const consolidated = consolidateWorkoutHistory(parsed, loadedGroups);
+          const consolidated = consolidateWorkoutHistory(parsed, withAlternatives(loadedGroups, loadedExercises));
           setHistory(consolidated);
           safeSetItem('lift_progression_history', JSON.stringify(consolidated));
         } else {
@@ -458,11 +461,20 @@ export default function App() {
 
   // Reorder global exercises
   const handleReorderGlobalExercises = (newExercises: Exercise[]) => {
-    saveExercisesState(newExercises);
+    // The list being reordered leaves out alternatives
+    const listed = new Set(newExercises.map((e) => e.id));
+    saveExercisesState([...newExercises, ...exercises.filter((e) => !listed.has(e.id))]);
+  };
+
+  // Swipe between a lift and its alternatives
+  const handleSwitchAlternative = (mainId: string, liftId: string) => {
+    saveExercisesState(
+      exercises.map((e) => (e.id === mainId ? { ...e, activeAlternativeId: liftId === mainId ? undefined : liftId } : e))
+    );
   };
 
   // Create or update exercise
-  const handleSaveExercise = (exercise: Exercise, pairedExerciseId?: string) => {
+  const handleSaveExercise = (exercise: Exercise, pairedExerciseId?: string, alternatives?: Exercise[]) => {
     const exists = exercises.some((e) => e.id === exercise.id);
     const partnerId = pairedExerciseId || exercise.supersetWithExerciseId;
     const previous = exercises.find((e) => e.id === exercise.id);
@@ -511,7 +523,7 @@ export default function App() {
         });
       }
     }
-    saveExercisesState(updated);
+    saveExercisesState(alternatives ? setAlternatives(updated, exercise.id, alternatives) : updated);
 
     // If we've spawned this while looking inside a specific group, auto-associate it!
     if (!exists && associateNewExerciseWithGroup) {
@@ -532,27 +544,9 @@ export default function App() {
 
   // Delete exercise from entire database
   const handleDeleteExercise = (exerciseId: string) => {
-    const updatedExs = exercises
-      .filter((e) => e.id !== exerciseId)
-      .map((e) => {
-        if (e.supersetWithExerciseId === exerciseId) {
-          return {
-            ...e,
-            isSuperset: false,
-            supersetWithExerciseId: undefined,
-            supersetTag: undefined,
-          };
-        }
-        return e;
-      });
-    saveExercisesState(updatedExs);
-
-    // Clean reference from all groups
-    const updatedGps = groups.map((g) => ({
-      ...g,
-      exerciseIds: g.exerciseIds.filter((id) => id !== exerciseId),
-    }));
-    saveGroupsState(updatedGps);
+    const next = removeLift(exerciseId, exercises, groups);
+    saveExercisesState(next.exercises);
+    saveGroupsState(next.groups);
   };
 
   // Trigger set logging end / save session
@@ -584,7 +578,9 @@ export default function App() {
 
     // Determine current split
     const currentSplitId = activeGroupId !== 'all_exercises' ? activeGroupId : undefined;
-    const matchingGroup = groups.find((g) => g.exerciseIds.includes(activeLoggingExercise.id));
+    // Splits list main lifts, so an alternative counts as the lift it stands in for
+    const mainId = mainLiftOf(activeLoggingExercise, exercises).id;
+    const matchingGroup = groups.find((g) => g.exerciseIds.includes(mainId));
     const resolvedSplitId = currentSplitId || matchingGroup?.id;
 
     // Check if there is an existing ongoing/today session to merge into
@@ -607,7 +603,7 @@ export default function App() {
       const matchesSplit =
         (resolvedSplitId && session.splitId === resolvedSplitId) ||
         (session.splitId &&
-          groups.find((g) => g.id === session.splitId)?.exerciseIds.includes(activeLoggingExercise.id));
+          groups.find((g) => g.id === session.splitId)?.exerciseIds.includes(mainId));
 
       if (matchesSplit && hoursSinceLast >= 0 && hoursSinceLast <= 6) {
         return true;
@@ -908,6 +904,7 @@ export default function App() {
                     }}
                     onDeleteExercise={handleDeleteExercise}
                     onDeleteExerciseLog={handleDeleteExerciseLog}
+                    onSwitchAlternative={handleSwitchAlternative}
                     onOpenAnalytics={(ex) => setAnalyticsExercise(ex)}
                     onShareGroup={(g) => setSharingGroup(g)}
                     onOpenImport={() => {
@@ -963,11 +960,7 @@ export default function App() {
             <ActiveSetLogger
               key="logger"
               exercise={activeLoggingExercise}
-              partnerExercise={
-                activeLoggingExercise.supersetWithExerciseId
-                  ? exercises.find((e) => e.id === activeLoggingExercise.supersetWithExerciseId)
-                  : undefined
-              }
+              partnerExercise={supersetPartnerOf(activeLoggingExercise, exercises)}
               onSaveSession={handleSaveWorkoutSession}
               onCancel={() => setActiveLoggingExercise(null)}
             />
@@ -999,7 +992,7 @@ export default function App() {
             <LinkExerciseModal
               key="link"
               group={linkingGroup}
-              allExercises={exercises}
+              allExercises={mainLifts(exercises)}
               onSave={handleSaveLinkedExercises}
               onCreateNew={() => {
                 setAssociateNewExerciseWithGroup(linkingGroup.id);

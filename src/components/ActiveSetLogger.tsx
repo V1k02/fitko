@@ -147,7 +147,7 @@ export const ActiveSetLogger: React.FC<ActiveSetLoggerProps> = ({
         </Button>
       }
     >
-      {exercise.isSuperset && (
+      {(partnerExercise || exercise.isSuperset) && (
         <p className="mb-5 flex items-start gap-2.5 rounded-control bg-raised px-4 py-3 text-sm leading-snug">
           <Link2 size={17} className="mt-px shrink-0 text-muted" aria-hidden="true" />
           <span>

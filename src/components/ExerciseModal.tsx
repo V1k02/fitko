@@ -1,14 +1,25 @@
 import React, { useState, useEffect } from 'react';
+import { Plus, X } from 'lucide-react';
 import { Exercise } from '../types';
+import { alternativesOf, mainLifts } from '../utils/alternatives';
 import { signed } from '../utils/display';
-import { Button, Field, Stepper, Switch } from './ui/controls';
+import { Button, Field, IconButton, Stepper, Switch } from './ui/controls';
 import { Sheet } from './ui/Sheet';
 
 interface ExerciseModalProps {
   exercise?: Exercise | null; // undefined/null indicates creating a new exercise
   allExercises?: Exercise[];
-  onSave: (exercise: Exercise, pairedExerciseId?: string) => void;
+  /** `alternatives` is the full list for a main lift, and left out for a lift that is itself an alternative */
+  onSave: (exercise: Exercise, pairedExerciseId?: string, alternatives?: Exercise[]) => void;
   onClose: () => void;
+}
+
+interface AlternativeRow {
+  key: string;
+  name: string;
+  weight: string;
+  /** Already saved, with settings of its own */
+  lift?: Exercise;
 }
 
 export const ExerciseModal: React.FC<ExerciseModalProps> = ({
@@ -29,8 +40,23 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
   const [supersetWithExerciseId, setSupersetWithExerciseId] = useState('');
   const [supersetTag, setSupersetTag] = useState('Superset A');
 
+  // An alternative follows its main lift, which is where supersets and alternatives are set
+  const mainLift = exercise?.alternativeOf ? allExercises.find((e) => e.id === exercise.alternativeOf) : undefined;
+  const [alternatives, setAlternatives] = useState<AlternativeRow[]>(() =>
+    exercise
+      ? alternativesOf(exercise.id, allExercises).map((lift) => ({
+          key: lift.id,
+          name: lift.name,
+          weight: String(lift.workingWeight),
+          lift,
+        }))
+      : []
+  );
+  const updateAlternative = (key: string, change: Partial<AlternativeRow>) =>
+    setAlternatives((rows) => rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
+
   // Filter out the current exercise from available partner options
-  const partnerOptions = (allExercises || []).filter(
+  const partnerOptions = mainLifts(allExercises || []).filter(
     (ex) => !exercise || ex.id !== exercise.id
   );
 
@@ -68,6 +94,7 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
     const finalWeight = !isNaN(parsedWeight) ? parsedWeight : workingWeight;
 
     const savedExercise: Exercise = {
+      ...(exercise ?? {}),
       id: isEdit && exercise ? exercise.id : `exercise-${Date.now()}`,
       name: name.trim(),
       workingWeight: finalWeight,
@@ -80,7 +107,29 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
       supersetTag: isSuperset ? (supersetTag.trim() || 'Superset A') : undefined,
     };
 
-    onSave(savedExercise, isSuperset && supersetWithExerciseId ? supersetWithExerciseId : undefined);
+    // New alternatives start with this lift's sets, reps and step
+    const savedAlternatives = alternatives
+      .filter((row) => row.name.trim() || row.lift)
+      .map((row): Exercise => {
+        const parsed = parseFloat(row.weight);
+        return {
+          ...(row.lift ?? {
+            id: `exercise-${row.key}`,
+            incrementSize: finalIncrement,
+            targetMinReps: savedExercise.targetMinReps,
+            targetMaxReps: savedExercise.targetMaxReps,
+            numberOfSets: savedExercise.numberOfSets,
+          }),
+          name: row.name.trim() || row.lift?.name || '',
+          workingWeight: isNaN(parsed) ? row.lift?.workingWeight ?? 0 : parsed,
+        };
+      });
+
+    onSave(
+      savedExercise,
+      isSuperset && supersetWithExerciseId ? supersetWithExerciseId : undefined,
+      mainLift ? undefined : savedAlternatives
+    );
   };
 
   // Keep track of numeric state strings or directly binds
@@ -95,13 +144,17 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
     setIncrementInputValue(String(incrementSize));
   }, [incrementSize]);
 
+  const removedNames: string[] = (exercise ? alternativesOf(exercise.id, allExercises) : [])
+    .filter((lift) => !alternatives.some((row) => row.key === lift.id))
+    .map((lift) => lift.name);
   const isAssisted = Number(incrementInputValue) < 0;
   const previewStep = parseFloat(incrementInputValue) || incrementSize;
 
   return (
     <Sheet
       id="modal-exercise"
-      title={isEdit ? 'Edit lift' : 'New lift'}
+      title={mainLift ? 'Edit alternative' : isEdit ? 'Edit lift' : 'New lift'}
+      subtitle={mainLift && `Stands in for ${mainLift.name}. Edit that lift to add or remove alternatives.`}
       onClose={onClose}
       footer={
         <>
@@ -230,7 +283,72 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
           </p>
         </div>
 
-        <div id="superset-section" className="border-t border-line pt-5">
+        {!mainLift && (
+          <div id="alternatives-section" className="border-t border-line pt-5">
+            <p className="font-semibold">Alternatives</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-muted">
+              Lifts to do instead, each with its own weight and progress. Swipe the card left or right to switch.
+            </p>
+            {alternatives.length > 0 && (
+              <ul className="mt-4 space-y-2.5">
+                {alternatives.map((row, i) => (
+                  <li key={row.key} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      aria-label={`Alternative ${i + 1} name`}
+                      placeholder="Machine press"
+                      autoFocus={!row.lift && !row.name}
+                      value={row.name}
+                      onChange={(e) => updateAlternative(row.key, { name: e.target.value })}
+                      className="field min-w-0 flex-1"
+                    />
+                    <div className="relative w-24 shrink-0">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.5"
+                        aria-label={`Alternative ${i + 1} weight in kg`}
+                        value={row.weight}
+                        onChange={(e) => updateAlternative(row.key, { weight: e.target.value })}
+                        className="field pr-9! font-semibold!"
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
+                        kg
+                      </span>
+                    </div>
+                    <IconButton
+                      label={`Remove ${row.name || `alternative ${i + 1}`}`}
+                      onClick={() => setAlternatives((rows) => rows.filter((r) => r.key !== row.key))}
+                      className="-mr-2"
+                    >
+                      <X size={20} />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {removedNames.length > 0 && (
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                {removedNames.join(' and ')} will move to All lifts, with {removedNames.length === 1 ? 'its' : 'their'}{' '}
+                history.
+              </p>
+            )}
+            <Button
+              className="mt-4"
+              onClick={() =>
+                setAlternatives((rows) => [
+                  ...rows,
+                  { key: `${Date.now()}-alt-${rows.length}`, name: '', weight: workingWorkingWeightInputValue },
+                ])
+              }
+            >
+              <Plus size={18} aria-hidden="true" />
+              Add alternative
+            </Button>
+          </div>
+        )}
+
+        {!mainLift && <div id="superset-section" className="border-t border-line pt-5">
           <div className="flex items-center justify-between gap-4">
             <label id="superset-label" htmlFor="toggle-superset" className="flex-1">
               <span className="block font-semibold">Superset</span>
@@ -312,7 +430,7 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
               </Field>
             </div>
           )}
-        </div>
+        </div>}
       </form>
     </Sheet>
   );

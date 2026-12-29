@@ -14,6 +14,8 @@ export interface Exercise {
   isSuperset?: boolean;
   supersetWithExerciseId?: string; // ID of paired exercise
   supersetTag?: string; // e.g., 'Superset A', 'Superset 1', or custom label
+  alternativeOf?: string; // ID of the main lift this one can stand in for
+  activeAlternativeId?: string; // On a main lift: the alternative currently swiped to
 }
 
 export interface WorkoutGroup {

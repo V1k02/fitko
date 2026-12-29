@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChevronDown } from 'lucide-react';
 import { Exercise, WorkoutSession, WorkoutGroup } from '../types';
 import { getWorkoutTimingInfo } from '../utils/workoutUtils';
+import { withAlternatives } from '../utils/alternatives';
 import { daysAgo, plural } from '../utils/display';
 import { SessionLifts } from './SessionLifts';
 import { TrainingCalendar } from './TrainingCalendar';
@@ -42,10 +43,12 @@ export const WorkoutHistoryModal: React.FC<WorkoutHistoryModalProps> = ({
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
+  const splitsWithAlternatives = withAlternatives(groups, exercises);
+
   // Helper to identify which split(s) a session belonged to
   const getSplitsForSession = (session: WorkoutSession): WorkoutGroup[] => {
     const sessionExerciseIds = session.exercises.map((e) => e.exerciseId);
-    return groups.filter((g) =>
+    return splitsWithAlternatives.filter((g) =>
       g.exerciseIds.some((id) => sessionExerciseIds.includes(id))
     );
   };

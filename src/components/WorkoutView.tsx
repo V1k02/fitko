@@ -2,8 +2,10 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence, Reorder, useDragControls } from 'motion/react';
 import { Download, ListChecks, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
 import { Exercise, WorkoutSession, WorkoutGroup } from '../types';
+import { activeLiftOf, alternativesOf, mainLifts } from '../utils/alternatives';
 import { daysAgo, plural, relativeDay } from '../utils/display';
 import { ExerciseCard } from './ExerciseCard';
+import { LiftSlot } from './LiftSlot';
 import { PageHeader } from './PageHeader';
 import { WeekStrip } from './WeekStrip';
 import { HistoryView, WorkoutHistoryModal } from './WorkoutHistoryModal';
@@ -18,6 +20,7 @@ interface ReorderableExerciseItemProps {
   onDelete: (exerciseId: string) => void;
   onDeleteLog?: (exerciseId: string, sessionId: string) => void;
   onOpenAnalytics?: (exercise: Exercise) => void;
+  onSwitchAlternative: (mainId: string, liftId: string) => void;
   isDragEnabled: boolean;
   isNext: boolean;
 }
@@ -31,6 +34,7 @@ const ReorderableExerciseItem: React.FC<ReorderableExerciseItemProps> = ({
   onDelete,
   onDeleteLog,
   onOpenAnalytics,
+  onSwitchAlternative,
   isDragEnabled,
   isNext,
 }) => {
@@ -41,6 +45,8 @@ const ReorderableExerciseItem: React.FC<ReorderableExerciseItemProps> = ({
     <Reorder.Item
       value={exercise}
       id={exercise.id}
+      // Alternatives can differ in height: move neighbours, but never stretch a card
+      layout="position"
       dragListener={false}
       dragControls={controls}
       onDragStart={() => setIsDragging(true)}
@@ -51,18 +57,25 @@ const ReorderableExerciseItem: React.FC<ReorderableExerciseItemProps> = ({
       }}
       className="relative select-none list-none"
     >
-      <ExerciseCard
-        exercise={exercise}
+      <LiftSlot
+        main={allExercises.find((e) => e.id === exercise.id) ?? exercise}
         allExercises={allExercises}
-        history={history}
-        isNext={isNext}
-        onStartLogging={onStartLogging}
-        onEdit={onEdit}
-        onDelete={onDelete}
-        onDeleteLog={onDeleteLog}
-        onOpenAnalytics={onOpenAnalytics}
-        dragControls={isDragEnabled ? controls : undefined}
-        isDragging={isDragging}
+        onSwitch={onSwitchAlternative}
+        renderCard={(lift, isActive) => (
+          <ExerciseCard
+            exercise={lift}
+            allExercises={allExercises}
+            history={history}
+            isNext={isNext}
+            onStartLogging={onStartLogging}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onDeleteLog={onDeleteLog}
+            onOpenAnalytics={onOpenAnalytics}
+            dragControls={isDragEnabled ? controls : undefined}
+            isDragging={isDragging && isActive}
+          />
+        )}
       />
     </Reorder.Item>
   );
@@ -78,6 +91,7 @@ interface WorkoutViewProps {
   onEditExercise: (exercise?: Exercise) => void;
   onDeleteExercise: (exerciseId: string) => void;
   onDeleteExerciseLog: (exerciseId: string, sessionId: string) => void;
+  onSwitchAlternative: (mainId: string, liftId: string) => void;
   onOpenAnalytics?: (exercise: Exercise) => void;
   onShareGroup?: (group: WorkoutGroup) => void;
   onOpenImport?: () => void;
@@ -100,6 +114,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
   onEditExercise,
   onDeleteExercise,
   onDeleteExerciseLog,
+  onSwitchAlternative,
   onOpenAnalytics,
   onShareGroup,
   onOpenImport,
@@ -136,7 +151,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
       }
       return ordered;
     }
-    return exercises;
+    return mainLifts(exercises);
   }, [activeGroup, exercises]);
 
   // Local state for immediate smooth dragging response
@@ -157,25 +172,25 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
     }
   };
 
-  // First lift in the list that hasn't been trained today
+  // First lift in the list that hasn't been trained today, as itself or as an alternative
   const nextId = useMemo(() => {
     const doneToday = new Set(
       history.filter((h) => daysAgo(new Date(h.date)) === 0).flatMap((h) => h.exercises.map((e) => e.exerciseId))
     );
-    return currentExercises.find((e) => !doneToday.has(e.id))?.id;
-  }, [history, currentExercises]);
+    return currentExercises.find((e) => ![e, ...alternativesOf(e.id, exercises)].some((l) => doneToday.has(l.id)))?.id;
+  }, [history, currentExercises, exercises]);
 
   const meta = useMemo(() => {
     if (currentExercises.length === 0) return 'No lifts yet';
-    const ids = new Set(currentExercises.map((e) => e.id));
+    const ids = new Set(currentExercises.flatMap((e) => [e, ...alternativesOf(e.id, exercises)].map((l) => l.id)));
     const lastTime = Math.max(
       0,
       ...history.filter((h) => h.exercises.some((e) => ids.has(e.exerciseId))).map((h) => new Date(h.date).getTime())
     );
-    const sets = currentExercises.reduce((n, e) => n + e.numberOfSets, 0);
+    const sets = currentExercises.reduce((n, e) => n + activeLiftOf(e, exercises).numberOfSets, 0);
     const summary = `${plural(currentExercises.length, 'lift')}, ${plural(sets, 'set')}.`;
     return lastTime > 0 ? `${summary} Last trained ${relativeDay(new Date(lastTime))}.` : `${summary} Not trained yet.`;
-  }, [history, currentExercises]);
+  }, [history, currentExercises, exercises]);
 
   // Keep the selected split in view when it changes
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -324,6 +339,7 @@ export const WorkoutView: React.FC<WorkoutViewProps> = ({
                   onDelete={onDeleteExercise}
                   onDeleteLog={onDeleteExerciseLog}
                   onOpenAnalytics={onOpenAnalytics}
+                  onSwitchAlternative={onSwitchAlternative}
                   isDragEnabled={currentExercises.length > 1}
                 />
               ))}

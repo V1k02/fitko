@@ -122,7 +122,7 @@ export const ImportSplitModal: React.FC<ImportSplitModalProps> = ({
 
     activePayload.exercises.forEach((item, idx) => {
       const existingMatch = existingExercises.find(
-        (e) => e.name.trim().toLowerCase() === item.name.trim().toLowerCase()
+        (e) => !e.alternativeOf && e.name.trim().toLowerCase() === item.name.trim().toLowerCase()
       );
 
       const assignedWeight = exerciseWeights[idx] ?? (existingMatch ? existingMatch.workingWeight : 20);
